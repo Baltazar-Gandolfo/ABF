@@ -32,11 +32,11 @@ function editor(uid){
 
 function view(uid){
  const own=state.me&&state.me.uid===uid,p=state.perfiles[uid]||{},u=state.users[uid]||{};
- if(!own&&!p.name&&!u.name)return head('Perfil ABF','Perfil','')+(state.me?'<div class="empty">Este perfil no existe.</div>':loginGate('Perfil ABF'));
- const card=cardOf(uid),tr=state.trofeos.filter(t=>t.uid===uid).sort((a,b)=>String(b.date).localeCompare(String(a.date))),ficha=L.ficha(uid)||{};
+ if(!own&&!p.name&&!u.name&&!cardOf(uid)&&!state.trofeos.some(t=>t.uid===uid))return head('Perfil ABF','Perfil','')+(state.me?'<div class="empty">Este perfil no existe.</div>':loginGate('Perfil ABF'));
+ const card=cardOf(uid),tr=state.trofeos.filter(t=>t.uid===uid||(!t.uid&&card&&t.playerId===card.id)).sort((a,b)=>String(b.date).localeCompare(String(a.date))),ficha=L.ficha(uid)||{};
  const extra=(window.ABFX||[]).map(f=>f(uid,own)).join('');
  return `<div class="pn pad pfh pf-${E(p.frame||'clasico')}" style="--p1:${safeColor(p.c1,'#1d4ed8')};--p2:${safeColor(p.c2,'#0b1230')}">
- <div class="row" style="gap:16px">${avatar(uid,84)}<div><h2 class="h2" style="margin:0">${E(p.name||u.name||'?')} ${(p.badges||[]).slice(0,3).map(E).join(' ')}</h2>
+ <div class="row" style="gap:16px">${avatar(uid,84)}<div><h2 class="h2" style="margin:0">${E(p.name||u.name||(card&&card.nick)||'?')} ${(p.badges||[]).slice(0,3).map(E).join(' ')}</h2>
  <div class="row" style="gap:8px;margin-top:6px">${facChip(p.faction)||'<span class="mut">Sin facción</span>'}${p.team&&teamName(p.team)?`<span class="tag">🛡️ ${E(teamName(p.team))}</span>`:''}${card?`<a class="tag acc" href="#jugador-${E(card.id)}">⚽ Ver carta: ${E(card.nick)}</a>`:''}</div>
  ${p.desc?`<p style="margin:10px 0 0">${E(p.desc)}</p>`:''}</div></div></div>
  ${p.historia||ficha.bio?`<div class="pn pad"><div class="eye">Historia</div><p>${L.ml(p.historia||ficha.bio)}</p></div>`:''}

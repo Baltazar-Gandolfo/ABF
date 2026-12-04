@@ -742,7 +742,7 @@ function bgFx(){const b=S.set.bg,h=$('#bgv');if(!h)return;{const c=$('#bg3d');if
  const d=$('.vd',h);if(d)d.style.background=`rgba(4,8,22,${(+b.dim||0)/100})`}
 
 /* ---------- render ---------- */
-const route=()=>{const h=location.hash.slice(1)||'inicio';if(h.startsWith('jugador-'))return{page:'jugadores',pid:h.slice(8)};if(h.startsWith('u-'))return{page:'perfil',uid:h.slice(2).replace(/[^w-]/g,'')};if(h==='ajustes'&&CAN&&editing)return{page:'ajustes'};if(h.startsWith('sec-'))return{page:'seccion',sid:h.slice(4)};return{page:ROUTES.includes(h)?h:'inicio'}};
+const route=()=>{const h=location.hash.slice(1)||'inicio';if(h.startsWith('jugador-'))return{page:'jugadores',pid:h.slice(8)};if(h.startsWith('u-'))return{page:'perfil',uid:h.slice(2).replace(/[^\w-]/g,'')};if(h==='ajustes'&&CAN&&editing)return{page:'ajustes'};if(h.startsWith('sec-'))return{page:'seccion',sid:h.slice(4)};return{page:ROUTES.includes(h)?h:'inicio'}};
 let lastKey='',lastTv='';
 /* ===== partidos, diario automático e imágenes ===== */
 const EVT={g:['Gol','⚽'],a:['Asistencia','👟'],mvp:['MVP','⭐'],cs:['Valla invicta','🧤'],am:['Amarilla','🟨'],ro:['Roja','🟥'],ec:['Gol en contra','🤦'],pa:['Penal atajado','🧤'],pe:['Penal errado','😬']};

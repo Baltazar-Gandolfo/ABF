@@ -407,6 +407,51 @@ service cloud.firestore {
       allow delete: if admin() || (signed() && resource.data.uid == request.auth.uid && resource.data.st == 'pend');
     }
 
+    // ---- ABF: voto doble de Leyenda (Sub T3). Lo carga la administración y vence solo ----
+    match /aportes/{u} {
+      allow read: if signed() && (request.auth.uid == u || admin());
+      allow write: if admin();
+    }
+    function leyenda() {
+      return exists(/databases/$(db)/documents/aportes/$(request.auth.uid))
+        && get(/databases/$(db)/documents/aportes/$(request.auth.uid)).data.nivel == 't3'
+        && get(/databases/$(db)/documents/aportes/$(request.auth.uid)).data.hasta > request.time.toMillis();
+    }
+
+    // ---- ABF: premios semanales y Balón de Oro ----
+    function election(e) { return get(/databases/$(db)/documents/elecciones/$(e)).data; }
+    // Antigüedad mínima opcional para votar (frena cuentas creadas solo para inflar un voto)
+    function oldEnough() {
+      return abfConf().get('minAgeDays', 0) == 0
+        || (exists(/databases/$(db)/documents/perfiles/$(request.auth.uid))
+          && get(/databases/$(db)/documents/perfiles/$(request.auth.uid)).data.since.toMillis() < request.time.toMillis() - abfConf().minAgeDays * 86400000);
+    }
+    // Un voto por cuenta, no se cambia, no vale votarse a uno mismo y nadie ve los votos ajenos
+    function voteOk(el, d) {
+      return el.st == 'vot' && (el.closes == 0 || request.time.toMillis() < el.closes)
+        && d.keys().hasOnly(['n','w','at']) && d.at == request.time
+        && d.n is int && d.n >= 0 && d.n < el.noms.size()
+        && el.noms[d.n].get('uid', '') != request.auth.uid
+        && (d.w == 1 || (d.w == 2 && el.kind == 'balon' && leyenda()));
+    }
+    match /elecciones/{e} {
+      allow read: if true;
+      allow write: if admin();
+      match /votos/{u} {
+        allow read: if signed() && (request.auth.uid == u || admin());
+        allow create: if ok() && request.auth.uid == u && voteOk(election(e), request.resource.data) && oldEnough();
+        allow delete: if admin();
+      }
+      match /propuestas/{u} {
+        allow read: if signed() && (request.auth.uid == u || admin());
+        allow create, update: if ok() && request.auth.uid == u && election(e).st == 'nom'
+          && request.resource.data.keys().hasOnly(['playerId','why','at']) && txt(request.resource.data.playerId, 40)
+          && request.resource.data.why is string && request.resource.data.why.size() <= 200
+          && request.resource.data.at == request.time;
+        allow delete: if admin();
+      }
+    }
+
     // Canales de Twitch de otros: quedan "pend" hasta que el admin los aprueba
     match /streams/{u} {
       allow read: if true;
