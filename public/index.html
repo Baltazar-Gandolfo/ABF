@@ -701,7 +701,10 @@ function convo(){const cs=curSeason(),mine=x=>!x.seasonId||!cs||x.seasonId===cs.
 function drawsHTML(){const d=[...S.draws].reverse().slice(0,5);return d.length?`<div class="pn pad" style="margin-bottom:18px"><div class="eye">Últimos ganadores de sorteos</div>${d.map(x=>`<div class="tr"><b class="h3">🏆 ${esc(x.name)}</b><span class="mut">${esc(x.prize||'Sorteo')} · ${esc(fmtD(x.date))}</span></div>`).join('')}</div>`:''}
 
 /* ---------- plantilla por rendimiento ---------- */
-function mark(p){const T=today();p.att=p.att||[];if(p.att.includes(T))return null;p.att.push(T);p.last=T;S.set.days=S.set.days||[];if(!S.set.days.includes(T))S.set.days.push(T);calc();const n=P[p.id]?P[p.id].streak:1,g=10+Math.min(n,10)*5;p.pts=(+p.pts||0)+g;return [g,n]}
+/* Marca presentes y paga puntos. Primero anota a todos y recién después recalcula: calc() también escribe asistencias
+   a partir de los partidos, y si se pagara de a uno solo cobraría el primero. */
+function markAll(list,T=today()){const nuevos=[...new Set(list)].filter(p=>p&&!(p.att||[]).includes(T));if(!nuevos.length)return[];S.set.days=S.set.days||[];if(!S.set.days.includes(T))S.set.days.push(T);nuevos.forEach(p=>{(p.att=p.att||[]).push(T);if(!p.last||p.last<T)p.last=T});calc();return nuevos.map(p=>{const n=P[p.id]?P[p.id].streak:1,g=10+Math.min(n,10)*5;p.pts=(+p.pts||0)+g;return[g,n]})}
+const mark=p=>markAll([p])[0]||null;
 const RT={3:'🔥 En llamas',7:'🔥🔥 Imparable',15:'🔥🔥🔥 Inquebrantable',30:'👑 Leyenda viva'};
 function lineupCalc(){const W=S.set.rend,cs=curSeason(),all=Object.values(P);
  const T=today(),D=[...new Set([...(S.set.days||[]),...S.players.flatMap(p=>p.att||[])])].sort();
@@ -1449,7 +1452,10 @@ const GR=['Titular','Suplente','Reserva'],GRL={Titular:'Titulares',Suplente:'Sup
 const OWN=()=>CAN;function inscSt(){const{on,next}=calNow(),a=on.find(e=>e.type==='insc');return{open:!!a,ev:a||null,end:a?(a.end||a.start):'',next:next.find(e=>e.type==='insc')||null}}
 function mkFrom(x){if(dupNick(x.nick,null))return{ok:0,msg:'Ese nick ya existe en la plantilla'};const id=uid(),p={id,nick:x.nick,pos:x.pos||'DEL',real:x.real,alt:x.alt,foot:x.foot,country:x.country,style:x.style,emoji:x.emoji,quote:x.quote,role:x.role,tac:x.tac,since:today()};if(x.id&&String(x.id).length>=20)p.uid=x.id;S.players.push(p);S.signups.push({id:uid(),nick:x.nick,pos:p.pos,real:x.real,role:x.role,emoji:x.emoji,st:'Confirmado',pid:id,seasonId:lastSeason()});touch();return{ok:1,pid:id}}
 function linkUid(pid,u){const p=by('players',pid);if(!p||p.uid||!u)return false;p.uid=u;touch();return true}
-window.LIGA={linkUid,phHas:u=>PHR?!!PHO[u]:null,save,get ready(){return CAN&&LOADED&&!dirty},S:()=>S,P:()=>P,esc,ml,render:()=>render(),toast:t=>toast(t),insc:inscSt,mkFrom,dupNick:(n,i)=>dupNick(n,i),fmtD,get POS(){return POS},get FOOT(){return FOOT},get EMO(){return EMO},get TACS(){return TACS},rolesL:()=>rolesL()};
+/* Lectura segura de la base: el id lo pone siempre Firestore (un campo "id" guardado por un usuario no lo pisa) y se descartan ids con caracteres raros */
+const safeId=i=>/^[\w-]{1,128}$/.test(i);
+const rows=s=>s.docs.filter(d=>safeId(d.id)).map(d=>({...d.data(),id:d.id}));
+window.LIGA={safeId,rows,linkUid,phHas:u=>PHR?!!PHO[u]:null,save,get ready(){return CAN&&LOADED&&!dirty},S:()=>S,P:()=>P,esc,ml,render:()=>render(),toast:t=>toast(t),insc:inscSt,mkFrom,dupNick:(n,i)=>dupNick(n,i),fmtD,get POS(){return POS},get FOOT(){return FOOT},get EMO(){return EMO},get TACS(){return TACS},rolesL:()=>rolesL()};
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let RV=null,DR=null,DW=null,CHK='',CHV={};
 const typesOf=f=>{const r=SQF[f],o=[];r.forEach((n,k)=>{const t=k===0?'ARQ':k===1?'DEF':k===r.length-1?'DEL':'MED';for(let i=0;i<n;i++)o.push(t)});return o};
@@ -1603,7 +1609,7 @@ Object.assign(ACT,{
  mmsave:t=>{mmRead();const m=MM.m;if(!m.date){$('#ferr').textContent='Falta la fecha';return}
   const ids=m.pids.filter(i=>by('players',i)),ev=[];ids.forEach(i=>{const p=by('players',i),c=MM.c[i]||{};Object.keys(EVT).forEach(k=>{for(let n=0;n<(c[k]||0);n++)ev.push(p.nick+' '+k)})});
   m.pids=ids;m.evtxt=ev.join('\n');m.rival=m.rival||'el rival';
-  if(MM.id)Object.assign(by('matches',MM.id),m);else{S.matches.push({id:uid(),...m});const O=ONC();if(window.PRODE)PRODE.use(ids.map(i=>(by('players',i)||{}).uid).filter(u=>u&&PRODE.pase(u)>0));ids.forEach(i=>{mark(by('players',i));const c=MM.c[i]||{};if(O.slots.some(s=>s.id===i))O.dry[i]=(c.g||c.a||c.mvp||c.cs)?0:(+O.dry[i]||0)+1})}
+  if(MM.id)Object.assign(by('matches',MM.id),m);else{S.matches.push({id:uid(),...m});const O=ONC();if(window.PRODE)PRODE.use(ids.map(i=>(by('players',i)||{}).uid).filter(u=>u&&PRODE.pase(u)>0));markAll(ids.map(i=>by('players',i)),m.date||today());ids.forEach(i=>{const c=MM.c[i]||{};if(O.slots.some(s=>s.id===i))O.dry[i]=(c.g||c.a||c.mvp||c.cs)?0:(+O.dry[i]||0)+1})}
   ls.del('liga_live');ls.set('liga_last',JSON.stringify({team:m.team,comp:m.comp}));closeModal();MM=null;touch();toast('Partido guardado: estadísticas, cartas y rachas al día');if(t&&t.dataset.nx)mm(null)},
  mmdel:t=>{if(!t.dataset.armed){t.dataset.armed=1;t.textContent='¿Borrar de verdad?';return}S.matches=S.matches.filter(x=>x.id!==MM.id);closeModal();MM=null;touch()},
  sqend:()=>{if(OWN())mm(null)},
@@ -1663,7 +1669,7 @@ Object.assign(ACT,{
   if(!ga)ids.forEach(i=>{const s=O.slots.find(x=>x.id===i),t=s?s.t:P[i].p.pos;if(t==='ARQ'||t==='DEF')lines.push(P[i].p.nick+' cs')});
   const c=new Set([...ev.map(e=>e.i),T.mvp]);ids.forEach(i=>{if(O.slots.some(s=>s.id===i))O.dry[i]=c.has(i)?0:(+O.dry[i]||0)+1});
   S.matches.push({id:uid(),date:today(),seasonId:lastSeason(),team,comp,rival:T.rival||'el rival',gf:ev.filter(e=>e.t==='g').length,ga,pids:ids,evtxt:lines.join('\n')});
-  if(window.PRODE)PRODE.use(ids.map(i=>(by('players',i)||{}).uid).filter(u=>u&&PRODE.pase(u)>0));ids.forEach(i=>{const p=by('players',i);if(p)mark(p)});
+  if(window.PRODE)PRODE.use(ids.map(i=>(by('players',i)||{}).uid).filter(u=>u&&PRODE.pase(u)>0));markAll(ids.map(i=>by('players',i)));
   ls.set('liga_last',JSON.stringify({team,comp}));ls.set('liga_tv',JSON.stringify({comp,team,sub:T.sub}));touch();toast('Partido guardado. Listo para el siguiente')}});
 Object.assign(ACT,{unbump:t=>{const p=by('players',t.dataset.i),sn=curSeason();if(!p||!sn)return;const f=t.dataset.f,r=S.stats.find(x=>!x.auto&&x.playerId===p.id&&x.seasonId===sn.id);if(r&&(+r[f]||0)>0){r[f]--;touch();toast(p.nick+' −1 '+(f==='g'?'gol':'asistencia'))}else toast('Eso viene de un partido guardado: editalo en Goleadores, Partidos cargados')}});
 /* ---------- sorteo: arrastrar y fijar ---------- */
@@ -1871,7 +1877,7 @@ if(location.protocol==='file:')D.body.insertAdjacentHTML('afterbegin','<div clas
 <script type="module" id="fbmod">
 const cfg={apiKey:"AIzaSyCSYzIkwcCzli3NoxLLqB0IETbztyKxeVI",authDomain:"liga-el-bachero.firebaseapp.com",projectId:"liga-el-bachero",storageBucket:"liga-el-bachero.firebasestorage.app",messagingSenderId:"780682575452",appId:"1:780682575452:web:d2504ccdd21708e52f7099"};
 /* Cuentas administradoras (solo para mostrar/ocultar botones; la seguridad real está en las reglas de Firestore) */
-const ADMINS=['veraluca24@gmail.com'];
+const ADMINS=['veraluca24@gmail.com','elbacherocontacto@gmail.com'];
 try{
  const V='10.12.2',B='https://www.gstatic.com/firebasejs/'+V+'/';
  const [A,Au,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
@@ -1899,13 +1905,13 @@ try{
 </script>
 <script type="module" id="commjs">
 const cfg={apiKey:"AIzaSyCSYzIkwcCzli3NoxLLqB0IETbztyKxeVI",authDomain:"liga-el-bachero.firebaseapp.com",projectId:"liga-el-bachero",storageBucket:"liga-el-bachero.firebasestorage.app",messagingSenderId:"780682575452",appId:"1:780682575452:web:d2504ccdd21708e52f7099"};
-const ADM='veraluca24@gmail.com',B='https://www.gstatic.com/firebasejs/10.12.2/';
+const ADMS=['veraluca24@gmail.com','elbacherocontacto@gmail.com'],B='https://www.gstatic.com/firebasejs/10.12.2/';
 try{
 const [A,Au,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
 const L=window.LIGA,app=A.initializeApp(cfg),auth=Au.getAuth(app),db=F.getFirestore(app);const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],E=s=>L.esc(s);
 const C=(...p)=>F.collection(db,...p),Dc=(...p)=>F.doc(db,...p);
 let vu=null,me=null,prof=null,blocked=false,tab='chat',fk='all',msgs=[],posts=[],polls=[],users={},nts=[],modl={},open=null,cms=[],reply=null,subs=[],csub=null,fail='',dph=null,dphL=null,pres={},fr={},sgs={},mysg=null,sp='',bellO=false,bnew=new Set(),ntInit=false,pm='';
-L.users=()=>users;let vms=[];F.onSnapshot(F.query(C('vm'),F.orderBy('at','desc'),F.limit(60)),d=>{vms=d.docs.map(x=>({id:x.id,...x.data()}));window.__vm=vms;try{L.render()}catch(e){}paint()},()=>{});
+L.users=()=>users;let vms=[];F.onSnapshot(F.query(C('vm'),F.orderBy('at','desc'),F.limit(60)),d=>{vms=L.rows(d);window.__vm=vms;try{L.render()}catch(e){}paint()},()=>{});
 /* Publica la foto del perfil en la carta (si el jugador no la tiene publicada todavía) */
 let syncedFor='',usig='';
 async function syncPh(){if(!me||!prof||blocked||syncedFor===me.uid)return;if(!L.S().players.some(p=>p.uid===me.uid))return;const h=L.phHas(me.uid);if(h===null||h)return;if(!/^(https:|data:image)/.test(prof.photo||''))return;syncedFor=me.uid;await F.setDoc(Dc('fotos',me.uid),{photo:prof.photo,at:F.serverTimestamp()}).catch(e=>{syncedFor='';console.warn('fotos',e)})}
@@ -1916,7 +1922,7 @@ setInterval(()=>{syncPh();pubPhotos()},5000);
 let linking=false;
 /* Vincula cada jugador aceptado con su cuenta (para que pueda cambiar su foto). Lo hace el admin con la página abierta */
 async function linkAll(){if(linking||!isA()||!L.ready)return;let n=0;Object.values(sgs).forEach(x=>{if(x.st==='ok'&&x.pid&&L.linkUid(x.pid,x.id))n++});if(!n)return;linking=true;try{const ok=await L.save();if(ok)L.toast(n+(n>1?' jugadores vinculados':' jugador vinculado')+' con su cuenta')}finally{linking=false}}
-const isA=()=>!!(me&&me.emailVerified&&(me.email||'').toLowerCase()===ADM);
+const isA=()=>!!(me&&me.emailVerified&&ADMS.includes((me.email||'').toLowerCase()));
 const RX=['⚽','🔥','👏'],QE=['⚽','🔥','👏','😂','😮','💪','🏆','🥅'],AVS=['⚽','🦁','🐺','🦅','🐉','🔥','👑','🎯','🧤','🚀','😎','🥷'];
 const RK=[[0,'Novato','🌱'],[10,'Hincha','📣'],[40,'Crack','⭐'],[120,'Capitán','🎖️'],[300,'Leyenda','👑']];
 const pts=u=>{const p=(u&&u.pts)||{};return(p.m|0)+2*(p.c|0)+(p.r|0)+2*(p.v|0)};
@@ -1938,21 +1944,22 @@ Au.onAuthStateChanged(auth,u=>{me=u;subs.forEach(f=>f());subs=[];prof=null;block
   s2(q(C('presence')),d=>{pres={};d.forEach(x=>pres[x.id]=x.data());soc()});
   s2(q(C('fr',u.uid,'l')),d=>{fr={};d.forEach(x=>fr[x.id]=x.data());dmSync();soc();paint()});
   s2(Dc('signups',u.uid),d=>{mysg=d.exists()?d.data():null;paint()});
-  if(isA()){subs.push(F.onSnapshot(q(C('signups')),d=>{sgs={};d.forEach(x=>sgs[x.id]={id:x.id,...x.data()});soc();paint();autoAcc();linkAll()},e=>{console.warn(e);er2(e)}));const ta=setInterval(()=>{autoAcc();linkAll()},15e3);subs.push(()=>clearInterval(ta))}
+  if(isA()){subs.push(F.onSnapshot(q(C('signups')),d=>{sgs={};L.rows(d).forEach(x=>sgs[x.id]=x);soc();paint();linkAll()},e=>{console.warn(e);er2(e)}));const ta=setInterval(linkAll,15e3);subs.push(()=>clearInterval(ta))}
   s(Dc('users',u.uid),d=>{prof=d.exists()?d.data():null;if(!prof)tab='perfil';hb();paint()});
   s(Dc('mod',u.uid),d=>{blocked=d.exists();paint()});
-  s(q(C('users')),d=>{users={};d.forEach(x=>users[x.id]={id:x.id,...x.data()});paint();const sg=Object.values(users).map(u=>u.id+':'+(u.photo||'').length+(u.photo||'').slice(-10)).join('|');if(sg!==usig){usig=sg;L.render()}});
-  s(q(C('chat'),F.orderBy('at','desc'),F.limit(120)),d=>{msgs=d.docs.map(x=>({id:x.id,...x.data()})).reverse();paint()});
-  s(q(C('posts'),F.orderBy('at','desc')),d=>{posts=d.docs.map(x=>({id:x.id,...x.data()}));paint()});
-  s(q(C('polls'),F.orderBy('at','desc')),d=>{polls=d.docs.map(x=>({id:x.id,...x.data()}));paint()});s(q(C('daily')),d=>{dly={};d.forEach(x=>dly[x.id]=x.data());paint()});
-  s(q(C('notifs',u.uid,'i'),F.orderBy('at','desc'),F.limit(40)),d=>{if(ntInit)d.docChanges().forEach(c=>{if(c.type==='added'&&!c.doc.data().read)L.toast('🔔 '+c.doc.data().name+' '+c.doc.data().text)});ntInit=true;nts=d.docs.map(x=>({id:x.id,...x.data()}));paint()});
+  s(q(C('users')),d=>{users={};L.rows(d).forEach(x=>users[x.id]=x);paint();const sg=Object.values(users).map(u=>u.id+':'+(u.photo||'').length+(u.photo||'').slice(-10)).join('|');if(sg!==usig){usig=sg;L.render()}});
+  s(q(C('chat'),F.orderBy('at','desc'),F.limit(120)),d=>{msgs=L.rows(d).reverse();paint()});
+  s(q(C('posts'),F.orderBy('at','desc')),d=>{posts=L.rows(d);paint()});
+  s(q(C('polls'),F.orderBy('at','desc')),d=>{polls=L.rows(d);paint()});s(q(C('daily')),d=>{dly={};d.forEach(x=>dly[x.id]=x.data());paint()});
+  s(q(C('notifs',u.uid,'i'),F.orderBy('at','desc'),F.limit(40)),d=>{if(ntInit)d.docChanges().forEach(c=>{if(c.type==='added'&&!c.doc.data().read)L.toast('🔔 '+c.doc.data().name+' '+c.doc.data().text)});ntInit=true;nts=L.rows(d);paint()});
   if(isA())s(q(C('mod')),d=>{modl={};d.forEach(x=>modl[x.id]=x.data());paint()})}
  paint()});
 /* ---------- vistas ---------- */
-const msgH=m=>{const rx=m.rx||{},mine=m.uid===me.uid,n={};Object.values(rx).forEach(a=>(a||[]).forEach(x=>n[x]=(n[x]||0)+1));
- return`<div class="msg ${mine?'me':''}">${av(m.photo)}<div class="mb"><div class="mh"><b class="lk" data-c="pv" data-u="${m.uid}">${E(m.name)}</b>${rk(m.uid)}<span class="mut">${ago(m.at)}</span>${mine?'':`<button class="ic" data-c="dmgo" data-u="${m.uid}" title="Hablar en privado">✉️</button>`}${isA()||mine?`<button class="ic" data-c="del" data-p="chat/${m.id}" title="Borrar">🗑</button>`:''}${isA()&&!mine?`<button class="ic" data-c="blk" data-u="${m.uid}" data-n="${E(m.name)}" title="Bloquear">🚫</button>`:''}</div><div class="mt">${hl(m.text)}</div><div class="rx">${RX.map(x=>`<button class="rb ${(rx[me.uid]||[]).includes(x)?'on':''}" data-c="rx" data-id="${m.id}" data-v="${x}">${x}${n[x]?' '+n[x]:''}</button>`).join('')}</div></div></div>`};
+const cleanRx=r=>Object.fromEntries(Object.entries(r&&typeof r==='object'?r:{}).filter(([,a])=>Array.isArray(a)));
+const msgH=m=>{const rx=cleanRx(m.rx),mine=m.uid===me.uid,n={};Object.values(rx).forEach(a=>(a||[]).forEach(x=>n[x]=(n[x]||0)+1));
+ return`<div class="msg ${mine?'me':''}">${av(m.photo)}<div class="mb"><div class="mh"><b class="lk" data-c="pv" data-u="${m.uid}">${E(m.name)}</b>${rk(m.uid)}<span class="mut">${ago(m.at)}</span>${mine?'':`<button class="ic" data-c="dmgo" data-u="${m.uid}" title="Hablar en privado">✉️</button>`}${isA()||mine?`<button class="ic" data-c="del" data-p="chat/${E(m.id)}" title="Borrar">🗑</button>`:''}${isA()&&!mine?`<button class="ic" data-c="blk" data-u="${m.uid}" data-n="${E(m.name)}" title="Bloquear">🚫</button>`:''}</div><div class="mt">${hl(m.text)}</div><div class="rx">${RX.map(x=>`<button class="rb ${(rx[me.uid]||[]).includes(x)?'on':''}" data-c="rx" data-id="${E(m.id)}" data-v="${x}">${x}${n[x]?' '+n[x]:''}</button>`).join('')}</div></div></div>`};
 const vChat=()=>`<div class="pn pad"><div class="eye">Chat abierto · todos los registrados</div><div class="dmhint">🔒 ¿Querés hablar en privado? Tocá el ✉️ al lado del nombre de alguien, o abrí <button class="chip on" data-c="dmtab">✉️ Mensajes privados${dmU()?' ('+dmU()+')':''}</button></div><div id="cl" class="cl">${msgs.map(msgH).join('')||'<p class="mut">Sé el primero en escribir.</p>'}</div><div class="row" style="margin-top:10px;gap:6px">${QE.map(x=>`<button class="chip" data-c="emo" data-v="${x}">${x}</button>`).join('')}</div><div class="row" style="margin-top:8px;flex-wrap:nowrap"><input id="ci" data-k="ci" class="in" maxlength="400" placeholder="Escribí algo… (@nombre para mencionar)" autocomplete="off"><button class="btn" data-c="send">Enviar</button></div></div>`;
-const cmH=c=>`<div class="cmt ${c.pin?'pin':''}">${av(c.photo,30)}<div class="mb"><div class="mh"><b class="lk" data-c="pv" data-u="${c.uid}">${E(c.name)}</b>${rk(c.uid)}<span class="mut">${ago(c.at)}</span>${c.pin?'<span class="tag acc">📌 Fijado</span>':''}</div>${c.toN?`<div class="mut" style="font-size:13px">↩ a ${E(c.toN)}</div>`:''}<div class="mt">${hl(c.text)}</div><div class="row" style="gap:6px"><button class="ic" data-c="rep" data-u="${c.uid}" data-n="${E(c.name)}">↩ Responder</button>${isA()?`<button class="ic" data-c="pin" data-id="${c.id}">${c.pin?'Soltar':'📌 Fijar'}</button>`:''}${isA()||c.uid===me.uid?`<button class="ic" data-c="del" data-p="posts/${open}/c/${c.id}">🗑</button>`:''}</div></div></div>`;
+const cmH=c=>`<div class="cmt ${c.pin?'pin':''}">${av(c.photo,30)}<div class="mb"><div class="mh"><b class="lk" data-c="pv" data-u="${c.uid}">${E(c.name)}</b>${rk(c.uid)}<span class="mut">${ago(c.at)}</span>${c.pin?'<span class="tag acc">📌 Fijado</span>':''}</div>${c.toN?`<div class="mut" style="font-size:13px">↩ a ${E(c.toN)}</div>`:''}<div class="mt">${hl(c.text)}</div><div class="row" style="gap:6px"><button class="ic" data-c="rep" data-u="${c.uid}" data-n="${E(c.name)}">↩ Responder</button>${isA()?`<button class="ic" data-c="pin" data-id="${E(c.id)}">${c.pin?'Soltar':'📌 Fijar'}</button>`:''}${isA()||c.uid===me.uid?`<button class="ic" data-c="del" data-p="posts/${E(open)}/c/${E(c.id)}">🗑</button>`:''}</div></div></div>`;
 const KD={entrada:'Entrada',sorteo:'Hilo del sorteo del 11',partido:'Hilo de partido'};
 const hf=()=>`<div class="chips" style="margin:4px 0">${[['all','Todos'],...Object.entries(KD)].map(([k,v])=>`<button class="chip ${fk===k?'on':''}" data-c="fk" data-v="${k}">${v}</button>`).join('')}</div>`;
 const vBlog=()=>(isA()?`<div class="pn pad"><div class="eye">Nueva entrada · solo vos</div><div class="fm"><select data-k="pk" class="in">${Object.entries(KD).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><input data-k="pt" class="in" maxlength="120" placeholder="Título"><textarea data-k="pb" class="in" rows="4" maxlength="3000" placeholder="Escribí tu entrada…"></textarea><button class="btn" data-c="post">Publicar</button></div></div>`:'')+hf()+(posts.filter(p=>fk==='all'||(p.kind||'entrada')===fk).map(p=>`<article class="pn pad"><div class="row"><span class="tag ${p.kind==='entrada'?'':'acc'}">${KD[p.kind]||'Entrada'}</span><span class="mut">${ago(p.at)}</span>${isA()?`<button class="ic" data-c="del" data-p="posts/${p.id}">🗑 Borrar</button>`:''}</div><h3 class="h3" style="margin:8px 0">${E(p.title)}</h3><p style="margin:0 0 12px">${L.ml(p.body)}</p><button class="btn sm ghost" data-c="open" data-id="${p.id}">💬 ${open===p.id?'Ocultar':'Comentarios'}</button>${open===p.id?`<div class="cms">${[...cms].sort((a,b)=>!!b.pin-!!a.pin).map(cmH).join('')||'<p class="mut">Nadie comentó todavía.</p>'}${reply?`<div class="mut">Respondiendo a ${E(reply.n)} <button class="ic" data-c="norep">✕</button></div>`:''}<div class="row" style="flex-wrap:nowrap"><input data-k="cin" class="in" maxlength="500" placeholder="Tu comentario…"><button class="btn" data-c="cmt">Comentar</button></div></div>`:''}</article>`).join('')||'<div class="empty">Todavía no hay entradas.</div>');
@@ -1990,7 +1997,7 @@ const vVm=()=>{const us=Object.entries(users).filter(([u])=>u!==me.uid).sort((a,
  const tb=Object.values(T).map(o=>({...o,pts:o.g*3+o.e})).sort((a,b)=>b.pts-a.pts||(b.gf-b.gc)-(a.gf-a.gc)||b.gf-a.gf),
  inp=(k,l,ph,mx,ty)=>`<div class="fl"><label>${l}</label><input data-k="${k}" type="${ty||'text'}" maxlength="${mx||40}" placeholder="${ph||''}"></div>`,
  pe=m=>String(m.evt||'').split('\n').map(l=>l.split('|')).filter(a=>a.length>=4).sort((x,y)=>(+x[0]||0)-(+y[0]||0)).map(a=>`${+a[0]||0}' ${VT[a[2]]||''} ${E(a[3])} (${E(a[1]==='a'?m.na:m.nb)})`).join(' · '),
- row=m=>`<div class="pn pad"><div class="eye">${E(m.game||'')}${m.comp?' · '+E(m.comp):''}</div><b>${E(m.na)} ${m.ga} - ${m.gb} ${E(m.nb)}</b>${m.evt?`<div class="mut">${pe(m)}</div>`:''}${m.mvp?`<div class="mut">⭐ ${E(m.mvp)}</div>`:''}${m.st==='pend'?(m.ub===me.uid?`<div class="row"><button class="btn sm" data-c="vmok" data-v="${m.id}">Confirmar resultado</button><button class="btn sm ghost" data-c="vmno" data-v="${m.id}">No fue así</button></div>`:`<div class="mut">Esperando que confirme ${E(m.nb)}</div>`):''}${m.ua===me.uid||isA()?`<button class="btn sm red" data-c="vmdel" data-v="${m.id}">Borrar</button>`:''}</div>`,
+ row=m=>`<div class="pn pad"><div class="eye">${E(m.game||'')}${m.comp?' · '+E(m.comp):''}</div><b>${E(m.na)} ${m.ga} - ${m.gb} ${E(m.nb)}</b>${m.evt?`<div class="mut">${pe(m)}</div>`:''}${m.mvp?`<div class="mut">⭐ ${E(m.mvp)}</div>`:''}${m.st==='pend'?(m.ub===me.uid?`<div class="row"><button class="btn sm" data-c="vmok" data-v="${E(m.id)}">Confirmar resultado</button><button class="btn sm ghost" data-c="vmno" data-v="${E(m.id)}">No fue así</button></div>`:`<div class="mut">Esperando que confirme ${E(m.nb)}</div>`):''}${m.ua===me.uid||isA()?`<button class="btn sm red" data-c="vmdel" data-v="${E(m.id)}">Borrar</button>`:''}</div>`,
  ga=vmG(vme,'a'),gb=vmG(vme,'b');
  return `<div class="pn pad"><h3 class="h3">Cargá un partido entre viewers</h3><p class="mut">PES, eFootball, FC o lo que juegues. Tu rival lo confirma y recién ahí sale en el Diario y suma en la tabla.</p><div class="fl"><label>Rival</label><select data-k="vm_rv"><option value="">Elegí a tu rival</option>${us.map(([u,x])=>`<option value="${u}">${E(x.name||'?')}</option>`).join('')}</select></div><div class="grid g2">${inp('vm_game','Juego','PES 2021')}${inp('vm_comp','Torneo o amistoso','Liga de los viernes')}</div>
 <div class="eye" style="margin-top:12px">Cómo se jugó, minuto a minuto</div><div class="grid g2">${inp('vm_min','Minuto','73',2,'number')}<div class="fl"><label>De quién</label><select data-k="vm_sd"><option value="a">Mío</option><option value="b">De mi rival</option></select></div><div class="fl"><label>Qué pasó</label><select data-k="vm_ty">${Object.entries(VT).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>${inp('vm_nm','Jugador del juego','Messi',30)}</div><button class="btn sm ghost" data-c="vmadd">+ Agregar jugada</button>
@@ -2013,7 +2020,7 @@ const dmU=()=>me?Object.keys(fr).filter(i=>fr[i].st==='ok'&&dmUn(i)).length:0;
 const dmSeen=()=>{if(!me||tab!=='dm'||!dmw||document.hidden||!$('#dml'))return;const z=dmm[dmm.length-1],t=tms(z);if(z&&z.uid!==me.uid&&t>(dmRead[dmw]||0)){dmRead[dmw]=t;dmSave()}};
 function dmSync(){const ids=Object.keys(fr).filter(i=>fr[i].st==='ok');
  Object.keys(dmS).forEach(i=>{if(!ids.includes(i)){dmS[i]();delete dmS[i];delete dmLast[i]}});
- ids.forEach(i=>{if(dmS[i])return;dmS[i]=F.onSnapshot(F.query(C('dm',pairId(i),'m'),F.orderBy('at','desc'),F.limit(1)),d=>{const x=d.docs[0];if(x)dmLast[i]={id:x.id,...x.data()};else delete dmLast[i];paint()},e=>console.warn('dm',e))})}
+ ids.forEach(i=>{if(dmS[i])return;dmS[i]=F.onSnapshot(F.query(C('dm',pairId(i),'m'),F.orderBy('at','desc'),F.limit(1)),d=>{const x=L.rows(d)[0];if(x)dmLast[i]=x;else delete dmLast[i];paint()},e=>console.warn('dm',e))})}
 function dmReset(){Object.values(dmS).forEach(f=>f());dmS={};dmLast={};dmw='';dmm=[];if(dmu){dmu();dmu=null}dmLoad()}
 const dmP=i=>({...(fr[i]||{}),...(users[i]||{})});
 const on1=i=>isOn(i)?1:0;
@@ -2021,7 +2028,7 @@ const dayL=t=>{if(!t||!t.toDate)return'Hoy';const d=t.toDate(),n=new Date(),a=ne
 const hm=t=>t&&t.toDate?t.toDate().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):'';
 const dmRow=(i,w)=>{const u=dmP(i),l=dmLast[i],un=dmUn(i);return`<button class="dmf ${i===w?'on':''} ${un?'un':''}" data-c="dmo" data-u="${i}">${av(u.photo,42)}<span class="dmi"><b>${E(u.name||'?')}</b><small>${l?(l.uid===me.uid?'Vos: ':'')+E(String(l.text||'').slice(0,40)):'Sin mensajes todavía · saludá 👋'}</small></span><span class="dms">${l?`<small>${ago(l.at)}</small>`:''}${un?'<em class="nb">nuevo</em>':on1(i)?'<i class="dot"></i>':''}</span></button>`};
 const dmReq=i=>{const u=dmP(i);return`<div class="dmu">${av(u.photo,36)}<div class="un"><b class="lk" data-c="pv" data-u="${i}">${E(u.name||'?')}</b><span class="mut">quiere ser tu amigo</span></div><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-c="facc" data-u="${i}">Aceptar</button><button class="ic" data-c="fdel" data-u="${i}" title="Rechazar">✕</button></div></div>`};
-const dmBody=w=>{let last='',lastDay='';const u=dmP(w);return dmm.map(m=>{const day=dayL(m.at),mine=m.uid===me.uid,first=m.uid!==last||day!==lastDay,sep=day!==lastDay?`<div class="dsep"><span>${E(day)}</span></div>`:'';last=m.uid;lastDay=day;return sep+`<div class="msg ${mine?'me':''} ${first?'':'cont'}">${mine?'':(first?av(u.photo,34):'<span class="avs"></span>')}<div class="mb"><div class="mt">${hl(m.text)}</div><div class="dt">${hm(m.at)}${mine?`<button class="ic" data-c="dmdel" data-id="${m.id}" title="Borrar mensaje">🗑</button>`:''}</div></div></div>`}).join('')};
+const dmBody=w=>{let last='',lastDay='';const u=dmP(w);return dmm.map(m=>{const day=dayL(m.at),mine=m.uid===me.uid,first=m.uid!==last||day!==lastDay,sep=day!==lastDay?`<div class="dsep"><span>${E(day)}</span></div>`:'';last=m.uid;lastDay=day;return sep+`<div class="msg ${mine?'me':''} ${first?'':'cont'}">${mine?'':(first?av(u.photo,34):'<span class="avs"></span>')}<div class="mb"><div class="mt">${hl(m.text)}</div><div class="dt">${hm(m.at)}${mine?`<button class="ic" data-c="dmdel" data-id="${E(m.id)}" title="Borrar mensaje">🗑</button>`:''}</div></div></div>`}).join('')};
 const dmChat=w=>{const u=dmP(w);return`<div class="dmh"><button class="ic dmbk" data-c="dmback" aria-label="Volver a mis conversaciones">←</button>${av(u.photo,44)}<div class="dmt"><b class="lk" data-c="pv" data-u="${w}">${E(u.name||'?')}</b><div class="mut">${on1(w)?'<i class="dot"></i> en línea ahora':'desconectado'} · 🔒 chat privado, solo ustedes dos</div></div></div><div id="dml" class="cl">${dmm.length?dmBody(w):'<p class="mut" style="margin:auto;text-align:center">Todavía no hay mensajes.<br>¡Rompé el hielo! 👋</p>'}</div><div class="row" style="margin-top:10px;gap:6px">${QE.map(x=>`<button class="chip" data-c="dmemo" data-v="${x}">${x}</button>`).join('')}</div><div class="row" style="margin-top:8px;flex-wrap:nowrap"><input id="dmi" data-k="dmi" class="in" maxlength="400" placeholder="Escribile a ${E(u.name||'')}…" autocomplete="off"><button class="btn" data-c="dmsend">Enviar</button></div>`};
 const dmEmpty=(n,inn)=>`<div class="dmempty"><div class="big">✉️</div><h3 class="h3">Tus mensajes privados</h3><p class="mut">Acá hablás a solas con tus amigos de la liga: no los ve nadie más.</p><ol><li>Buscá a alguien en <b>Sumá gente</b> (o tocá el ✉️ junto a su nombre en el chat) y mandale una solicitud ➕.</li><li>Cuando la acepte, aparece en <b>Conversaciones</b>.</li><li>Tocalo y escribí. Te marcamos con «nuevo» lo que no leíste.</li></ol>${inn?`<p class="dn" style="font-weight:700">📨 Tenés ${inn} solicitud${inn>1?'es':''} esperando: aceptala en la lista de la izquierda.</p>`:''}<button class="btn ghost sm" data-c="dmhelp">¿Cómo funciona? Ver el tutorial</button></div>`;
 const vDm=()=>{const ks=Object.keys(fr),ok=ks.filter(i=>fr[i].st==='ok'),inn=ks.filter(i=>fr[i].st==='in'),snt=ks.filter(i=>fr[i].st==='sent'),w=dmw&&fr[dmw]&&fr[dmw].st==='ok'?dmw:'',qq=dmq.trim().toLowerCase(),nm=i=>String(dmP(i).name||''),mt=i=>!qq||nm(i).toLowerCase().includes(qq),
@@ -2049,7 +2056,7 @@ const ACT={login,logout:()=>Au.signOut(auth),tab:t=>{tab=t.dataset.v;dph=null;pa
  blk:async t=>{if(confirm('¿Bloquear a '+t.dataset.n+'?'))await F.setDoc(Dc('mod',t.dataset.u),{blocked:true,name:t.dataset.n,at:F.serverTimestamp()}).catch(er)},
  unb:t=>F.deleteDoc(Dc('mod',t.dataset.u)).catch(er),
  post:async()=>{const a=val('pt').trim(),b=val('pb').trim();if(!a||!b)return L.toast('Falta título o texto');await F.addDoc(C('posts'),{kind:val('pk'),title:a,body:b,at:F.serverTimestamp()}).catch(er);['pt','pb'].forEach(k=>$(`[data-k=${k}]`).value='')},
- open:t=>{const id=t.dataset.id;csub&&csub();csub=null;cms=[];reply=null;if(open===id){open=null;return paint()}open=id;csub=F.onSnapshot(q(C('posts',id,'c'),F.orderBy('at')),d=>{cms=d.docs.map(x=>({id:x.id,...x.data()}));paint()},er);paint()},
+ open:t=>{const id=t.dataset.id;csub&&csub();csub=null;cms=[];reply=null;if(open===id){open=null;return paint()}open=id;csub=F.onSnapshot(q(C('posts',id,'c'),F.orderBy('at')),d=>{cms=L.rows(d);paint()},er);paint()},
  rep:t=>{reply={u:t.dataset.u,n:t.dataset.n};paint()},norep:()=>{reply=null;paint()},
  cmt:async()=>{const x=val('cin').trim();if(!x||!open)return;const p=posts.find(y=>y.id===open),r=reply;reply=null;$('[data-k=cin]').value='';await F.addDoc(C('posts',open,'c'),{uid:me.uid,name:prof.name,photo:prof.photo,text:x.slice(0,500),at:F.serverTimestamp(),pin:false,...(r?{to:r.u,toN:r.n}:{})}).catch(er);bump('c');if(r)ntf(r.u,'te respondió en «'+(p?p.title:'')+'»');mentions(x).filter(u=>!r||u.id!==r.u).forEach(u=>ntf(u.id,'te mencionó en «'+(p?p.title:'')+'»'))},
  pin:t=>F.updateDoc(Dc('posts',open,'c',t.dataset.id),{pin:!cms.find(c=>c.id===t.dataset.id).pin}).catch(er),
@@ -2066,7 +2073,7 @@ Object.assign(ACT,{vmadd:()=>{const n=val('vm_nm').trim().replace(/[|\n]/g,' ').
  await F.addDoc(C('vm'),{ua:me.uid,na:prof.name,ub,nb:u.name,game:(val('vm_game').trim()||'PES').slice(0,30),comp:val('vm_comp').trim().slice(0,40),ga:hg?Math.min(30,vmG(vme,'a')):n('vm_ga'),gb:hg?Math.min(30,vmG(vme,'b')):n('vm_gb'),sa:'',sb:'',evt,mvp:val('vm_mvp').trim().slice(0,30),txt:val('vm_tx').trim().slice(0,300),st:'pend',at:F.serverTimestamp()}).then(()=>{vme=[];L.toast('Enviado: tu rival tiene que confirmarlo');paint();F.addDoc(C('notifs',ub,'i'),{from:me.uid,name:prof.name,text:'cargó un partido con vos: confirmalo en Partidos entre viewers',at:F.serverTimestamp(),read:false}).catch(()=>{})}).catch(er)},
  vmok:t=>F.updateDoc(Dc('vm',t.dataset.v),{st:'ok'}).catch(er),vmno:t=>F.updateDoc(Dc('vm',t.dataset.v),{st:'no'}).catch(er),vmdel:t=>F.deleteDoc(Dc('vm',t.dataset.v)).catch(er)});
 Object.assign(ACT,{
- dmo:t=>{const i=t.dataset.u;if(dmu){dmu();dmu=null}dmw=i;dmm=[];tab='dm';dmu=F.onSnapshot(F.query(C('dm',pairId(i),'m'),F.orderBy('at','asc'),F.limitToLast(150)),d=>{if(dmw!==i)return;dmm=d.docs.map(x=>({id:x.id,...x.data()}));paint()},e=>console.warn(e));paint();setTimeout(()=>{const x=$('#dmi');if(x&&matchMedia('(min-width:761px)').matches)x.focus()},60)},
+ dmo:t=>{const i=t.dataset.u;if(dmu){dmu();dmu=null}dmw=i;dmm=[];tab='dm';dmu=F.onSnapshot(F.query(C('dm',pairId(i),'m'),F.orderBy('at','asc'),F.limitToLast(150)),d=>{if(dmw!==i)return;dmm=L.rows(d);paint()},e=>console.warn(e));paint();setTimeout(()=>{const x=$('#dmi');if(x&&matchMedia('(min-width:761px)').matches)x.focus()},60)},
  dmback:()=>{if(dmu){dmu();dmu=null}dmw='';dmm=[];paint()},
  dmemo:t=>{const i=$('#dmi');if(i){i.value+=t.dataset.v;i.focus()}},
  dmdel:t=>{if(confirm('¿Borrar este mensaje?'))F.deleteDoc(Dc('dm',pairId(dmw),'m',t.dataset.id)).catch(er)},
@@ -2099,23 +2106,6 @@ const isOn=i=>pres[i]&&Date.now()-(pres[i].ts||0)<1e5;
 const onl=()=>Object.keys(pres).filter(isOn).map(i=>[i,pres[i]]);
 const fst=i=>(fr[i]||{}).st;
 const rqn=()=>Object.values(fr).filter(x=>x.st==='in').length;
-let autoBusy=false;const autoDone=new Set();
-/* Auto-aceptar: cuando el admin tiene la página abierta, las inscripciones pendientes se aceptan solas */
-async function autoAcc(){
- if(autoBusy||!isA()||!L.ready||!L.insc().open)return;
- const pe=Object.values(sgs).filter(x=>x.st==='pend'&&!autoDone.has(x.id));if(!pe.length)return;
- autoBusy=true;
- try{
-  const ok=[];
-  for(const x of pe){autoDone.add(x.id);const r=L.mkFrom(x);if(r.ok)ok.push([x,r.pid]);else L.toast(x.nick+': '+r.msg+' (queda pendiente para que lo resuelvas a mano)')}
-  if(ok.length){
-   const pub=await L.save();
-   for(const [x,pid] of ok){await F.updateDoc(Dc('signups',x.id),{st:'ok',pid}).catch(er2);ntf(x.id,'aceptó tu inscripción: ¡ya tenés tu carta de jugador! ⚽')}
-   if(pub)L.toast(ok.length+(ok.length>1?' inscripciones aceptadas y publicadas':' inscripción aceptada y publicada'))
-  }
- }catch(e){er2(e)}
- autoBusy=false
-}
 const er2=e=>{console.error(e);L.toast(e.code==='permission-denied'?'Falta publicar las reglas nuevas de Firestore (archivo firestore.rules.nuevas)':'Error: '+(e.code||'desconocido'))};
 const hl=t=>{let s=E(t);Object.values(users).forEach(u=>{if(!u.name)return;const n=E(u.name).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');s=s.replace(new RegExp('@'+n,'ig'),m=>`<span class="mn">${m}</span>`)});return s};
 const mentions=t=>Object.values(users).filter(u=>u.id!==me.uid&&u.name&&t.toLowerCase().includes('@'+u.name.toLowerCase()));
@@ -2173,6 +2163,10 @@ const lv=p=>LV.filter(x=>p>=x[0]).pop();
 let propO=false,ev=[],ps={},mp={},mc=[],pubk={},ptab='pronos',rkm='wk',DR={},CB=[],psubs={},usub=[],pfail='',lsig='',fsk='';
 const myU=()=>auth.currentUser;
 const wkey=ms=>{const d=new Date(ms);d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+/* Los partidos y combinadas los crean usuarios: se descarta lo que venga mal armado */
+const isObj=x=>!!x&&typeof x==='object';
+const cleanEv=e=>({...e,xq:(Array.isArray(e.xq)?e.xq:[]).filter(x=>isObj(x)&&L.safeId(x.id)&&Array.isArray(x.o))});
+const cleanCombi=c=>({...c,legs:(Array.isArray(c.legs)?c.legs:[]).filter(isObj)});
 const out=r=>r.h>r.a?'L':r.h<r.a?'V':'E';
 const xans=(x,r)=>x.k==='o25'?(r.h+r.a>=3?0:1):x.k==='btts'?(r.h>0&&r.a>0?0:1):(x.a==null?-1:+x.a);
 const STDX=[{id:'o25',k:'o25',q:'¿Más de 2,5 goles?',o:['Sí','No']},{id:'btts',k:'btts',q:'¿Marcan los dos equipos?',o:['Sí','No']}];
@@ -2193,7 +2187,7 @@ const commV=e=>{const a=pubk[e.id];if(!a)return '';if(!a.length)return '<div cla
 const form=e=>{const d=DR[e.id]||(DR[e.id]={w:'',h:'',a:'',x:{},jk:false}),saved=mp[e.id];
  return `<div class="chips" style="margin:10px 0">${['L','E','V'].map(k=>`<button class="chip ${d.w===k?'on':''}" data-c="p_w" data-e="${e.id}" data-v="${k}">${E(nm(e,k))}</button>`).join('')}</div>
  <div class="row"><span class="mut">Resultado exacto (+7)</span><input class="in" style="width:64px" type="number" min="0" max="20" data-pk="h" data-e="${e.id}" value="${E(d.h)}"><b>-</b><input class="in" style="width:64px" type="number" min="0" max="20" data-pk="a" data-e="${e.id}" value="${E(d.a)}"></div>
- ${(e.xq||[]).map(x=>`<div style="margin-top:8px"><div class="mut">${E(x.q)} (+2)</div><div class="chips">${x.o.map((o,i)=>`<button class="chip ${d.x[x.id]===i?'on':''}" data-c="p_x" data-e="${e.id}" data-x="${x.id}" data-v="${i}">${E(o)}</button>`).join('')}</div></div>`).join('')}
+ ${(e.xq||[]).map(x=>`<div style="margin-top:8px"><div class="mut">${E(x.q)} (+2)</div><div class="chips">${x.o.map((o,i)=>`<button class="chip ${d.x[x.id]===i?'on':''}" data-c="p_x" data-e="${E(e.id)}" data-x="${E(x.id)}" data-v="${i}">${E(o)}</button>`).join('')}</div></div>`).join('')}
  <div class="row" style="margin-top:10px"><button class="chip ${d.jk?'on':''}" data-c="p_jk" data-e="${e.id}">🃏 Joker ×2${jokUsed(e)?' (ya tenés uno esta semana: no cuenta)':''}</button><button class="btn" data-c="p_save" data-e="${e.id}">${saved?'Actualizar pronóstico':'Confirmar pronóstico'}</button></div>`};
 const card=e=>{const lk=locked(e),done=e.st==='done'&&e.res,m=mp[e.id],h=(mine().hist||{})[e.id],soon=!lk&&e.kick-Date.now()<36e5;
  if(lk)loadPub(e);
@@ -2231,7 +2225,7 @@ const mkEv=(home,away,kick,comp,std,custom)=>({home,away,comp,kick,st:'open',res
 const hilo=e=>F.addDoc(C('posts'),{kind:'partido',title:e.home+' vs '+e.away+' · '+dtx(e.kick),body:'Se abrió el prode de este partido. Pronosticá en la sección Prode antes de que arranque y debatí acá: ¿quién gana y cómo?',at:F.serverTimestamp()}).catch(()=>{});
 const adm=()=>{const l2=[...ev].sort((a,b)=>b.kick-a.kick);
  return ` <div class="pn pad"><div class="eye">Cargar varios de golpe</div><p class="mut" style="margin:6px 0">Pegá una línea por partido: Local | Visitante | AAAA-MM-DD HH:MM | Torneo</p><textarea class="in" rows="5" data-ak="bulk" placeholder="Boca | River | 2026-12-07 21:00 | Liga"></textarea><div class="row" style="margin-top:8px"><button class="btn" data-c="p_import">Importar</button></div></div>
- <div class="pn pad"><div class="row" style="justify-content:space-between"><div class="eye">Partidos y resultados</div><button class="btn sm ghost" data-c="p_recalc">Recalcular todo</button></div>${l2.map(e=>{const d=e.st==='done'&&e.res;return `<div class="sgr"><div class="row" style="justify-content:space-between"><b>${E(e.home)} vs ${E(e.away)}${e.byName?' <span class="mut">👤 '+E(e.byName)+'</span>':''}</b><span class="tag ${d?'acc':''}">${d?'Final '+e.res.h+'-'+e.res.a:E(dtx(e.kick))}</span></div><div class="row"><input class="in" style="width:64px" type="number" min="0" data-ak="rh|${e.id}" value="${d?e.res.h:''}"><b>-</b><input class="in" style="width:64px" type="number" min="0" data-ak="ra|${e.id}" value="${d?e.res.a:''}">${(e.xq||[]).filter(x=>!x.k).map(x=>`<select class="in" style="width:auto" data-ak="rx|${e.id}|${x.id}"><option value="">${E(x.q)}…</option>${x.o.map((o,i)=>`<option value="${i}" ${x.a===i?'selected':''}>${E(o)}</option>`).join('')}</select>`).join('')}<button class="btn sm" data-c="p_res" data-e="${e.id}">${d?'Corregir y recalcular':'Cerrar y puntuar'}</button><button class="btn sm red" data-c="p_del" data-e="${e.id}">Borrar</button></div></div>`}).join('')||'<div class="mut">Todavía no hay partidos.</div>'}</div>`};
+ <div class="pn pad"><div class="row" style="justify-content:space-between"><div class="eye">Partidos y resultados</div><button class="btn sm ghost" data-c="p_recalc">Recalcular todo</button></div>${l2.map(e=>{const d=e.st==='done'&&e.res;return `<div class="sgr"><div class="row" style="justify-content:space-between"><b>${E(e.home)} vs ${E(e.away)}${e.byName?' <span class="mut">👤 '+E(e.byName)+'</span>':''}</b><span class="tag ${d?'acc':''}">${d?'Final '+e.res.h+'-'+e.res.a:E(dtx(e.kick))}</span></div><div class="row"><input class="in" style="width:64px" type="number" min="0" data-ak="rh|${e.id}" value="${d?e.res.h:''}"><b>-</b><input class="in" style="width:64px" type="number" min="0" data-ak="ra|${e.id}" value="${d?e.res.a:''}">${(e.xq||[]).filter(x=>!x.k).map(x=>`<select class="in" style="width:auto" data-ak="rx|${E(e.id)}|${E(x.id)}"><option value="">${E(x.q)}…</option>${x.o.map((o,i)=>`<option value="${i}" ${x.a===i?'selected':''}>${E(o)}</option>`).join('')}</select>`).join('')}<button class="btn sm" data-c="p_res" data-e="${e.id}">${d?'Corregir y recalcular':'Cerrar y puntuar'}</button><button class="btn sm red" data-c="p_del" data-e="${e.id}">Borrar</button></div></div>`}).join('')||'<div class="mut">Todavía no hay partidos.</div>'}</div>`};
 const explain=()=>`<div class="grid g3" style="margin:12px 0">${[['🎯','Pronosticá','Ganador, resultado exacto y extras de cada partido real.'],['🧩','Combinadas','Juntá 2 a 4 aciertos: más riesgo, mucho más premio.'],['🃏','Tu carta','Los puntos desbloquean skins y te dan chance de titularidad en el 11.']].map(([i,t,d])=>`<div class="pn pad"><div style="font-size:26px">${i}</div><b>${t}</b><p class="mut" style="margin:4px 0 0">${d}</p></div>`).join('')}</div>`;
 function pview(){
  if(!myU())return `<div class="sh"><div><div class="eye">Prode</div><h2 class="h2">Predicciones de la liga</h2></div></div>${explain()}${gate('Prode')}`;
@@ -2268,7 +2262,7 @@ async function recalc(ov){
   if(e.by&&N>=3){const o=g(e.by);o.pts+=2;addWk(o,wk,2);o.org=(o.org||0)+1}}
  const wks={};EV.forEach(e=>{(wks[wkey(e.kick)]=wks[wkey(e.kick)]||[]).push(e)});
  Object.entries(wks).forEach(([k,l])=>{if(l.length<3||!l.every(e=>e.st==='done'&&e.res))return;Object.values(U).forEach(o=>{if(l.every(e=>o.hist[e.id])){o.pts+=5;addWk(o,k,5);o.wc=(o.wc||0)+1}})});
- const byU={};cs.forEach(d=>{const c={id:d.id,...d.data()};(byU[c.uid]=byU[c.uid]||[]).push(c)});
+ const byU={};L.rows(cs).map(cleanCombi).forEach(c=>{(byU[c.uid]=byU[c.uid]||[]).push(c)});
  for(const [u,list] of Object.entries(byU)){const o=g(u),cnt={},tm=c=>c.at&&c.at.toMillis?c.at.toMillis():0;list.sort((a,b)=>tm(a)-tm(b));
   for(const c of list){const t=tm(c),L2=(c.legs||[]).map(l=>({l,e:EV.find(x=>x.id===l.e)}));
    if(L2.length<2||L2.length>4||L2.some(x=>!x.e||!t||t>x.e.kick)||new Set(L2.map(x=>x.l.e)).size!==L2.length)continue;
@@ -2321,9 +2315,9 @@ setInterval(()=>{let re=false;$$('[data-kk]').forEach(x=>{const k=+x.dataset.kk;
 /* ---------- datos ---------- */
 Au.onAuthStateChanged(auth,u=>{usub.forEach(f=>f());usub=[];Object.values(psubs).forEach(f=>f());psubs={};ev=[];ps={};mp={};mc=[];pubk={};fsk='';pfail='';
  if(u){const s=(r,f)=>usub.push(F.onSnapshot(r,f,e=>{pfail=e.code||'error';pp()}));
-  s(q(C('prode'),F.orderBy('kick','asc')),d=>{ev=d.docs.map(x=>({id:x.id,...x.data()}));d.docs.forEach(x=>{if(!psubs[x.id])psubs[x.id]=F.onSnapshot(Dc('prode',x.id,'picks',u.uid),y=>{if(y.exists())mp[x.id]=y.data();else delete mp[x.id];pp()},()=>{})});pp()});
+  s(q(C('prode'),F.orderBy('kick','asc')),d=>{ev=L.rows(d).map(cleanEv);ev.forEach(x=>{if(!psubs[x.id])psubs[x.id]=F.onSnapshot(Dc('prode',x.id,'picks',u.uid),y=>{if(y.exists())mp[x.id]=y.data();else delete mp[x.id];pp()},()=>{})});pp()});
   s(q(C('pscore')),d=>{ps={};d.forEach(x=>ps[x.id]=x.data());const sg=Object.entries(ps).map(([k,v])=>k+':'+(v.pts||0)+':'+(v.pass||0)+':'+(v.used||0)).join('|');if(sg!==lsig){lsig=sg;L.render()}else pp()});
-  s(q(C('combis'),F.where('uid','==',u.uid)),d=>{mc=d.docs.map(x=>({id:x.id,...x.data()}));pp()});
+  s(q(C('combis'),F.where('uid','==',u.uid)),d=>{mc=L.rows(d).map(cleanCombi);pp()});
   usub.push(F.onSnapshot(Dc('fichas',u.uid),d=>{fsk=d.exists()?(d.data().skin||''):'';pp()},()=>{}))}
  pp()});
 }
@@ -2333,7 +2327,7 @@ L.render();
 </script><script type="module" id="redjs">
 /* ===================== UNIVERSO: divisiones, equipos, facciones, torneos, en vivo, galardones y cartas ===================== */
 const cfg={apiKey:"AIzaSyCSYzIkwcCzli3NoxLLqB0IETbztyKxeVI",authDomain:"liga-el-bachero.firebaseapp.com",projectId:"liga-el-bachero",storageBucket:"liga-el-bachero.firebasestorage.app",messagingSenderId:"780682575452",appId:"1:780682575452:web:d2504ccdd21708e52f7099"};
-const ADM='veraluca24@gmail.com',B='https://www.gstatic.com/firebasejs/10.12.2/';
+const ADMS=['veraluca24@gmail.com','elbacherocontacto@gmail.com'],B='https://www.gstatic.com/firebasejs/10.12.2/';
 try{
 const [A,Au,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
 const L=window.LIGA,app=A.initializeApp(cfg),auth=Au.getAuth(app),db=F.getFirestore(app);
@@ -2349,7 +2343,7 @@ const POS=['ARQ','DEF','MED','DEL'];
 let me=null,conf={...DEF},teams=[],rost=[],comps=[],matches=[],streams=[],ins={},insSub={},errs={},ready={};
 const UI={game:'haxball',div:'B1',comp:'',season:'',ch:'',team:'',edit:'',res:'',pg:'ligas'};
 const FM={};
-const isA=()=>!!(me&&me.emailVerified&&(me.email||'').toLowerCase()===ADM);
+const isA=()=>!!(me&&me.emailVerified&&ADMS.includes((me.email||'').toLowerCase()));
 const games=()=>conf.games,facs=()=>conf.factions;
 const gname=id=>(games().find(g=>g.id===id)||{name:id}).name;
 const fac=id=>facs().find(f=>f.id===id)||{id:'',name:'Sin facción',icon:'⚪',c:'#667'};
@@ -2516,7 +2510,7 @@ document.addEventListener('input',keep);document.addEventListener('change',keep)
 /* ---------- datos (lectura pública) ---------- */
 let bt=0,bsig='';const refresh=()=>{paint();clearTimeout(bt);bt=setTimeout(()=>{const s=teams.filter(t=>t.st==='ok').length+'|'+comps.filter(c=>c.st==='insc').length;if(s!==bsig){bsig=s;if(!location.hash||location.hash==='#inicio')L.render()}},300)};
 const watch=(name,ref,fn)=>F.onSnapshot(ref,s=>{delete errs[name];fn(s);refresh()},e=>{console.warn(name,e);errs[name]=e.code||'error';paint()});
-const list=s=>s.docs.map(d=>({id:d.id,...d.data()}));
+const list=s=>L.rows(s);
 function subscribe(){
  return[watch('config',Dc('red','config'),d=>{const v=d.exists()?d.data():{};conf={...DEF,...v};if(!Array.isArray(conf.factions)||!conf.factions.length)conf.factions=DEF.factions;conf.games=DEF.games;if(conf.twitch&&!CH.test(conf.twitch))conf.twitch=''}),
  watch('teams',C('teams'),s=>teams=list(s)),watch('rosters',C('rosters'),s=>rost=list(s)),watch('matches',C('rmatches'),s=>matches=list(s)),watch('streams',C('streams'),s=>streams=list(s)),
