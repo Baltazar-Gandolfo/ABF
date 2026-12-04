@@ -155,6 +155,30 @@ await SI('elegir skin desbloqueada',()=>create('alice','fichas/'+A,{skin:'fuego'
 await SI('reiniciar prode',()=>del('mod','pscore/'+A));
 await SI('conservar la skin sin puntos',()=>upd('alice','fichas/'+A,{skin:'fuego',bio:'sigo igual'}));
 await NO('elegir otra skin sin puntos',()=>upd('alice','fichas/'+A,{skin:'neon'}));
+/* noticias y goles */
+const SEM=Math.floor((Date.now()+248400000)/604800000);
+const nota=(k,x={})=>({type:'noticia',title:'Hola',desc:'texto',img:'',link:'',video:'',scorer:'',team:'',match:'',week:SEM,uid:uid(k),name:U[k].n,st:'pend',why:'',...x});
+const pid=(k,n,s=SEM)=>'publicaciones/'+uid(k)+'_'+s+'_'+n;
+await SI('mandar una noticia',()=>create('alice',pid('alice',0),nota('alice'),['at']));
+await SI('mandar un gol con clip',()=>create('alice',pid('alice',1),nota('alice',{type:'gol',scorer:'abc',link:'https://www.youtube.com/watch?v=dQw4w9WgXcQ'}),['at']));
+await SI('tercer envío con imagen',()=>create('alice',pid('alice',2),nota('alice',{img:'data:image/jpeg;base64,/9j/4AAQ=='}),['at']));
+await NO('cuarto envío de la semana',()=>create('alice',pid('alice',3),nota('alice'),['at']));
+await NO('id libre para saltear el límite',()=>create('alice','publicaciones/'+id(),nota('alice'),['at']));
+await NO('semana inventada',()=>create('alice',pid('alice',0,SEM+1),nota('alice',{week:SEM+1}),['at']));
+await NO('publicarse solo',()=>create('bob',pid('bob',0),nota('bob',{st:'ok'}),['at']));
+await NO('usuario pone un video propio',()=>create('bob',pid('bob',0),nota('bob',{video:'x.mp4'}),['at']));
+await NO('enlace a otro sitio',()=>create('bob',pid('bob',0),nota('bob',{link:'https://malo.com/x'}),['at']));
+await NO('enlace javascript',()=>create('bob',pid('bob',0),nota('bob',{link:'javascript:alert(1)'}),['at']));
+await NO('imagen con código',()=>create('bob',pid('bob',0),nota('bob',{img:'data:image/jpeg;base64,"><img src=x>'}),['at']));
+await NO('imagen externa',()=>create('bob',pid('bob',0),nota('bob',{img:'https://malo.com/a.jpg'}),['at']));
+await NO('gol sin goleador',()=>create('bob',pid('bob',0),nota('bob',{type:'gol'}),['at']));
+await NO('envío a nombre de otro',()=>create('eve',pid('bob',0),nota('bob'),['at']));
+await NO('ver un pendiente ajeno',()=>read('bob',pid('alice',0)));
+await NO('autor se aprueba',()=>upd('alice',pid('alice',0),{st:'ok'}));
+await SI('moderador publica y agrega video',()=>upd('mod',pid('alice',0),{st:'ok',video:'gol-1.mp4'}));
+await SI('cualquiera lee lo publicado',()=>read('bob',pid('alice',0)));
+await NO('autor borra lo publicado',()=>del('alice',pid('alice',0)));
+await SI('autor retira un pendiente',()=>del('alice',pid('alice',1)));
 /* bloqueo */
 await SI('moderador bloquea',()=>create('mod','mod/'+E,{at:1}));
 await NO('bloqueado escribe',()=>create('eve','chat/'+id(),msg(E,'eve'),['at']));

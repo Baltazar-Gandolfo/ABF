@@ -14,3 +14,8 @@
 .plt th,.plt td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.12);text-align:center}
 .plt th:first-child,.plt td:first-child{text-align:left}
 .plt input{width:64px;background:rgba(0,0,0,.25);color:inherit;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:4px 6px}
+.pimg{display:block;width:100%;max-height:340px;object-fit:cover;border-radius:12px;margin-top:10px}
+.pub{display:flex;flex-direction:column}
+.vcapa{position:fixed;inset:0;z-index:300;background:rgba(2,6,20,.94);display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:16px;color:#fff}
+.vcapa video{width:100%;max-width:960px;max-height:78vh;background:#000;border-radius:12px}
+.abf .grid.g2{align-items:start}

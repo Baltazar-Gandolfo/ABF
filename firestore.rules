@@ -383,6 +383,30 @@ service cloud.firestore {
 
     match /trofeos/{t} { allow read: if true; allow write: if admin(); }
 
+    // ---- ABF: noticias y goles. Cada cuenta propone hasta 3 por semana; solo la administración publica y sube videos ----
+    function semana() { return int((request.time.toMillis() + 248400000) / 604800000); }
+    function pubOk(d) {
+      return d.keys().hasOnly(['type','title','desc','img','link','video','scorer','team','match','week','uid','name','st','why','at'])
+        && d.type in ['noticia','gol'] && txt(d.title, 80)
+        && d.desc is string && d.desc.size() <= 1000
+        && d.img is string && d.img.size() <= 260000 && (d.img == '' || d.img.matches('^data:image/(jpeg|webp);base64,[A-Za-z0-9+/=]+$'))
+        && d.link is string && d.link.size() <= 160
+        && (d.link == '' || d.link.matches('^https://www[.]youtube[.]com/watch[?]v=[A-Za-z0-9_-]{11}$') || d.link.matches('^https://clips[.]twitch[.]tv/[A-Za-z0-9_-]{4,100}$'))
+        && d.scorer is string && d.scorer.size() <= 40 && (d.type != 'gol' || d.scorer.size() > 0)
+        && d.team is string && d.team.size() <= 160 && d.match is string && d.match.size() <= 80;
+    }
+    match /publicaciones/{p} {
+      allow read: if resource.data.st == 'ok' || (signed() && (resource.data.uid == request.auth.uid || admin()));
+      allow create: if admin() || (ok() && pubOk(request.resource.data)
+        && request.resource.data.uid == request.auth.uid && request.resource.data.name == me().name
+        && request.resource.data.st == 'pend' && request.resource.data.why == '' && request.resource.data.video == ''
+        && request.resource.data.week == semana() && request.resource.data.at == request.time
+        && p in [request.auth.uid + '_' + string(semana()) + '_0', request.auth.uid + '_' + string(semana()) + '_1', request.auth.uid + '_' + string(semana()) + '_2']);
+      allow update: if admin();
+      // Quien lo mandó puede retirarlo solo mientras está en revisión
+      allow delete: if admin() || (signed() && resource.data.uid == request.auth.uid && resource.data.st == 'pend');
+    }
+
     // Canales de Twitch de otros: quedan "pend" hasta que el admin los aprueba
     match /streams/{u} {
       allow read: if true;

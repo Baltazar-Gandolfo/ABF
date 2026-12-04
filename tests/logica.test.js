@@ -58,6 +58,11 @@ test('votos: el voto doble vale 2 y los empates se informan',()=>{
  assert.deepStrictEqual(L.contarVotos(['a','b'],[{n:5},{n:1,w:99}]),{totales:[0,1],ganadores:[1]});
  assert.deepStrictEqual(L.contarVotos(['a'],[]),{totales:[0],ganadores:[]});
 });
+test('la semana arranca el lunes a la medianoche de Argentina',()=>{
+ const lunes=Date.parse('2026-12-07T00:00:00-03:00');
+ assert.strictEqual(L.semana(lunes),L.semana(lunes-1)+1);
+ assert.strictEqual(L.semana(lunes),L.semana(lunes+7*864e5-1));
+});
 test('videos: solo YouTube y Twitch, nunca otra dirección',()=>{
  assert.deepStrictEqual(L.videoDeEnlace('https://youtu.be/dQw4w9WgXcQ'),{tipo:'youtube',id:'dQw4w9WgXcQ'});
  assert.deepStrictEqual(L.videoDeEnlace('https://www.twitch.tv/elbachero/clip/AbcDef-123'),{tipo:'twitch',id:'AbcDef-123'});

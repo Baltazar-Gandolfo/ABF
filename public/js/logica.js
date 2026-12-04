@@ -60,7 +60,8 @@ function sortear(anotados,puestos,{cupo=SORTEO.cupo,azar=Math.random}={}){
  return sale;
 }
 /* ---------- votaciones ---------- */
-const semana=ms=>Math.floor(ms/604800000);
+/* número de semana que arranca los lunes 00:00 de Argentina (las reglas de la base usan la misma cuenta) */
+const semana=ms=>Math.floor((ms+248400000)/604800000);
 function contarVotos(nominados,votos){
  const t=nominados.map(()=>0);for(const v of votos)if(Number.isInteger(v.n)&&v.n>=0&&v.n<t.length)t[v.n]+=v.w===2?2:1;
  const max=Math.max(0,...t);return{totales:t,ganadores:max?t.map((x,i)=>x===max?i:-1).filter(i=>i>=0):[]};
