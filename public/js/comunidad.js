@@ -1,8 +1,8 @@
-import {cfg,SDK as B,isAdminUser} from './config.js';
+import {cfg,SDK as B,isAdminUser,usarEmulador} from './config.js';
 
 try{
 const [A,Au,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
-const L=window.LIGA,app=A.initializeApp(cfg),auth=Au.getAuth(app),db=F.getFirestore(app);const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],E=s=>L.esc(s);
+const L=window.LIGA,app=A.initializeApp(cfg),auth=Au.getAuth(app),db=F.getFirestore(app);usarEmulador(Au,F,auth,db);const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],E=s=>L.esc(s);
 const C=(...p)=>F.collection(db,...p),Dc=(...p)=>F.doc(db,...p);
 let vu=null,me=null,prof=null,blocked=false,tab='chat',fk='all',msgs=[],posts=[],polls=[],users={},nts=[],modl={},open=null,cms=[],reply=null,subs=[],csub=null,fail='',dph=null,dphL=null,pres={},fr={},sgs={},mysg=null,sp='',bellO=false,bnew=new Set(),ntInit=false,pm='';
 L.users=()=>users;let vms=[];F.onSnapshot(F.query(C('vm'),F.orderBy('at','desc'),F.limit(60)),d=>{vms=L.rows(d);window.__vm=vms;try{L.render()}catch(e){}paint()},()=>{});

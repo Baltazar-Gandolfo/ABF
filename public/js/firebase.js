@@ -1,8 +1,8 @@
-import {cfg,SDK,isAdminUser} from './config.js';
+import {cfg,SDK,isAdminUser,usarEmulador} from './config.js';
 try{
  const B=SDK;
  const [A,Au,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
- const app=A.initializeApp(cfg),auth=Au.getAuth(app),db=F.getFirestore(app);
+ const app=A.initializeApp(cfg),auth=Au.getAuth(app),db=F.getFirestore(app);usarEmulador(Au,F,auth,db);
  const isAdmin=isAdminUser;
  window.__fbres({
   isAdmin,

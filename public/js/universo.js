@@ -1,9 +1,9 @@
 /* ===================== UNIVERSO: divisiones, equipos, facciones, torneos, en vivo, galardones y cartas ===================== */
-import {cfg,SDK as B,isAdminUser} from './config.js';
+import {cfg,SDK as B,isAdminUser,usarEmulador} from './config.js';
 
 try{
 const [A,Au,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
-const L=window.LIGA,app=A.initializeApp(cfg),auth=Au.getAuth(app),db=F.getFirestore(app);
+const L=window.LIGA,app=A.initializeApp(cfg),auth=Au.getAuth(app),db=F.getFirestore(app);usarEmulador(Au,F,auth,db);
 const C=(...p)=>F.collection(db,...p),Dc=(...p)=>F.doc(db,...p),E=s=>L.esc(s);
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 

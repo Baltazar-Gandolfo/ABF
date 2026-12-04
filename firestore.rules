@@ -328,6 +328,49 @@ service cloud.firestore {
         && request.resource.data.stats is map);
     }
 
+    // ---- ABF: configuración general (temporada, videos, presente) ----
+    function abfConf() { return exists(/databases/$(db)/documents/abf/config) ? get(/databases/$(db)/documents/abf/config).data : {}; }
+    match /abf/{d} { allow read: if true; allow write: if admin(); }
+
+    // ---- ABF: facciones (las maneja la administración) ----
+    match /facciones/{f} { allow read: if true; allow write: if admin(); }
+
+    // ---- ABF: perfil público de identidad. Nunca contiene estadísticas ni puntos ----
+    function color(c) { return c is string && c.matches('^#[0-9a-fA-F]{6}$'); }
+    function perfilOk(d) {
+      return d.keys().hasOnly(['name','faction','factionSeason','team','desc','historia','trayectoria','c1','c2','frame','badges','at','since'])
+        && d.name == me().name
+        && d.faction is string && d.factionSeason is string && d.factionSeason.size() <= 40
+        && d.team is string && d.team.size() <= 160
+        && d.desc is string && d.desc.size() <= 200
+        && d.historia is string && d.historia.size() <= 1000
+        && d.trayectoria is string && d.trayectoria.size() <= 600
+        && color(d.c1) && color(d.c2) && d.frame in ['','oro','neon','sombra']
+        && d.badges is list && d.badges.size() <= 3
+        && d.badges.hasOnly(['⚽','🏆','🔥','🧤','🎯','👑','🦁','🐺','⚡','🛡️','🚀','🎙️'])
+        && d.at == request.time;
+    }
+    function factionActive(f) { return f.size() > 0 && f.size() <= 40 && exists(/databases/$(db)/documents/facciones/$(f)) && get(/databases/$(db)/documents/facciones/$(f)).data.get('active', true) == true; }
+    // La facción se elige una vez y después se puede cambiar una sola vez por temporada
+    function factionChange(old, d) {
+      return (d.faction == old.faction && d.factionSeason == old.factionSeason)
+        || (d.faction != old.faction && factionActive(d.faction) && d.factionSeason == abfConf().get('season', '')
+            && (old.faction == '' || (abfConf().get('season', '') != '' && old.factionSeason != abfConf().get('season', ''))));
+    }
+    match /perfiles/{u} {
+      allow read: if true;
+      allow create: if admin() || (ok() && request.auth.uid == u && perfilOk(request.resource.data)
+        && request.resource.data.since == request.time
+        && (request.resource.data.faction == '' ? request.resource.data.factionSeason == ''
+            : factionActive(request.resource.data.faction) && request.resource.data.factionSeason == abfConf().get('season', '')));
+      allow update: if admin() || (ok() && request.auth.uid == u && perfilOk(request.resource.data)
+        && request.resource.data.since == resource.data.since
+        && factionChange(resource.data, request.resource.data));
+      allow delete: if admin();
+    }
+
+    match /trofeos/{t} { allow read: if true; allow write: if admin(); }
+
     // Canales de Twitch de otros: quedan "pend" hasta que el admin los aprueba
     match /streams/{u} {
       allow read: if true;
