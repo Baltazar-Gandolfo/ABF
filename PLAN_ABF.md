@@ -369,3 +369,8 @@ Cada fase se publica y se prueba antes de pasar a la siguiente.
 - Las comparaciones de puntos salen de ejecutar las fórmulas del proyecto con jugadores inventados. La planilla está calculada a mano y el sorteo propuesto se simuló aparte; nada de eso está programado en la página.
 - La configuración publicada se leyó sin iniciar sesión.
 - No probé el panel de admin en la página real ni revisé la consola de Firebase.
+
+## Estado del desarrollo (04/12/2026)
+
+Fases 1 a 6 desarrolladas en `main` y probadas en el emulador; nada publicado. Ver `PUBLICAR.md`.
+Supuestos tomados al desarrollar, para confirmar con el dueño: los premios semanales valen 1 voto por cuenta (el doble de Leyenda aplica al Balón de Oro); 3 envíos de prensa por semana; el cupo de nuevos son 2 lugares para cartas creadas después del reinicio con menos de 5 partidos.

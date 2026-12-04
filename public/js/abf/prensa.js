@@ -1,6 +1,6 @@
 /* ABF: noticias y mejores goles. La comunidad propone; nada se publica sin que la administración lo apruebe.
    Los videos propios son archivos MP4 que sube la administración; la comunidad solo puede pasar enlaces de YouTube o Twitch. */
-import {F,L,db,E,C,D,state,draft,page,action,banner,onPublic,onUser,listen,paint,toast,input,area,select,btn,head,loginGate,myUser,clearDraft,val} from './core.js';
+import {F,L,db,E,C,D,state,draft,page,action,banner,onUser,listen,paint,toast,input,area,select,btn,head,loginGate,myUser,clearDraft,val} from './core.js';
 import {userLink} from './perfil.js';
 
 const R=window.ABFL;
@@ -11,7 +11,9 @@ const todas=()=>{const m=new Map();[...pubs.ok,...pubs.otras].forEach(p=>m.set(p
 const ms=p=>p.at&&p.at.toMillis?p.at.toMillis():Date.now();
 const recientes=l=>[...l].sort((a,b)=>ms(b)-ms(a));
 
-onPublic(()=>listen(F.query(C('publicaciones'),F.where('st','==','ok')),r=>{pubs.ok=r},true));
+/* las publicaciones traen imágenes: se descargan recién cuando alguien entra a una sección que las muestra */
+let escuchando=false;
+export function cargarPubs(){if(escuchando)return;escuchando=true;listen(F.query(C('publicaciones'),F.where('st','==','ok')),r=>{pubs.ok=r},true)}
 onUser(u=>{pubs.otras=[];return listen(state.admin?C('publicaciones'):F.query(C('publicaciones'),F.where('uid','==',u.uid)),r=>{pubs.otras=r},true)});
 
 const imgOk=s=>/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s||'');
@@ -135,6 +137,7 @@ function goles(){
 const noticias=()=>{const l=recientes(pubs.ok.filter(p=>p.type==='noticia')).slice(0,30);return l.length?`<div class="grid g2">${l.map(tarjeta).join('')}</div>`:'<div class="empty">Todavía no hay noticias de la comunidad.</div>'};
 
 page('prensa',()=>{
+ cargarPubs();
  const pend=state.admin?todas().filter(p=>p.st==='pend').length:0;
  const tabs=[['noticias','📰 Noticias'],['goles','⚽ Mejores goles'],['enviar','➕ Enviar'],...(state.me?[['mios','Mis envíos']]:[]),...(state.admin?[['adm','🛡 Revisar'+(pend?' ('+pend+')':'')]]:[])];
  if(!tabs.some(t=>t[0]===tab))tab='noticias';
@@ -145,6 +148,7 @@ page('prensa',()=>{
 
 /* aportes publicados en el perfil: lo que mandó la persona y los goles que hizo */
 (window.ABFX=window.ABFX||[]).push(uid=>{
+ cargarPubs();
  const carta=L.S().players.find(p=>p.uid===uid),l=recientes(pubs.ok.filter(p=>p.uid===uid||(carta&&p.type==='gol'&&p.scorer===carta.id))).slice(0,6);
  return l.length?`<div class="pn pad"><div class="eye">En la prensa</div>${l.map(p=>`<div class="tr"><b>${p.type==='gol'?'⚽':'📰'} ${E(p.title)}</b><a class="lk" href="#prensa">Ver</a></div>`).join('')}</div>`:'';
 });

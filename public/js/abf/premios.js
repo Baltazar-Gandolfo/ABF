@@ -2,7 +2,7 @@
    y los resultados se conocen recién cuando se anuncian. Un voto por cuenta; en el Balón de Oro, Leyenda (Sub T3) vale 2. */
 import {F,L,db,E,C,D,state,draft,page,action,banner,onPublic,onUser,onChange,listen,refresh,paint,toast,input,area,select,btn,head,loginGate,clearDraft,val} from './core.js';
 import {userLink} from './perfil.js';
-import {pubs} from './prensa.js';
+import {pubs,cargarPubs} from './prensa.js';
 
 const R=window.ABFL;
 export const SEMANALES=[['jugador','Jugador de la semana'],['gol','Gol de la semana'],['arquero','Arquero de la semana'],['revelacion','Revelación de la semana']];
@@ -157,6 +157,7 @@ function votarTab(){
 }
 const anunciadas=k=>recientes(elecciones.filter(e=>e.st==='anunciada'&&(k==='balon'?e.kind==='balon':e.kind!=='balon'))).slice(0,24);
 page('votaciones',()=>{
+ cargarPubs();
  const tabs=[['votar','🗳️ Votar'],['historial','📅 Ganadores'],['balon','🏆 Balón de Oro'],...(state.admin?[['adm','🛡 Administrar']]:[])];
  if(!tabs.some(t=>t[0]===tab))tab='votar';
  return head('Premios ABF','Votaciones y premios','Un voto por cuenta. En el Balón de Oro, el voto de Leyenda (Sub T3) vale doble.')
