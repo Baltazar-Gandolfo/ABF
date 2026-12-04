@@ -2,9 +2,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
     function signed() { return request.auth != null; }
-    function admin() { return signed() && request.auth.token.email == 'veraluca24@gmail.com' && request.auth.token.email_verified == true; }
+    // Cuentas administradoras (mismos privilegios). Si cambian, actualizar también las listas de public/index.html
+    function admin() { return signed() && request.auth.token.email in ['veraluca24@gmail.com', 'elbacherocontacto@gmail.com'] && request.auth.token.email_verified == true; }
     function ok() { return signed() && !exists(/databases/$(db)/documents/mod/$(request.auth.uid)); }
     function txt(f, n) { return f is string && f.size() > 0 && f.size() <= n; }
+    // Id generado por Firestore: impide que alguien elija un id con código adentro
+    function autoId(i) { return i.matches('^[A-Za-z0-9]{20}$'); }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    // El nombre y la foto que se muestran tienen que ser los del propio perfil (evita hacerse pasar por otro)
+    function isMyName(d) { return d.name == me().name && d.get('photo', '') == me().get('photo', ''); }
 
     // Datos de la liga (stats, cartas, todo): lo lee cualquiera, SOLO el admin escribe
     match /liga/{d} { allow read: if true; allow write: if admin(); }
@@ -23,12 +29,21 @@ service cloud.firestore {
 
     match /mod/{u} { allow read: if signed(); allow write: if admin(); }
 
+    function rxOk() {
+      let mine = request.resource.data.rx.get(request.auth.uid, []);
+      return mine is list && mine.size() <= 3 && mine.hasOnly(['⚽', '🔥', '👏']);
+    }
     match /chat/{m} {
       allow read: if signed();
-      allow create: if ok() && request.resource.data.uid == request.auth.uid && txt(request.resource.data.text, 400);
+      allow create: if ok() && autoId(m)
+        && request.resource.data.keys().hasOnly(['uid','name','photo','text','at','rx'])
+        && request.resource.data.uid == request.auth.uid && txt(request.resource.data.text, 400)
+        && request.resource.data.at == request.time && request.resource.data.rx == {}
+        && isMyName(request.resource.data);
       allow update: if ok()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rx'])
-        && request.resource.data.rx.diff(resource.data.rx).affectedKeys().hasOnly([request.auth.uid]);
+        && request.resource.data.rx.diff(resource.data.rx).affectedKeys().hasOnly([request.auth.uid])
+        && rxOk();
       allow delete: if admin() || resource.data.uid == request.auth.uid;
     }
 
@@ -37,7 +52,13 @@ service cloud.firestore {
       allow write: if admin();
       match /c/{c} {
         allow read: if signed();
-        allow create: if ok() && request.resource.data.uid == request.auth.uid && txt(request.resource.data.text, 500) && request.resource.data.pin == false;
+        allow create: if ok() && autoId(c)
+          && request.resource.data.keys().hasOnly(['uid','name','photo','text','at','pin','to','toN'])
+          && request.resource.data.uid == request.auth.uid && txt(request.resource.data.text, 500)
+          && request.resource.data.pin == false && request.resource.data.at == request.time
+          && request.resource.data.get('to', '') is string && request.resource.data.get('to', '').size() <= 128
+          && request.resource.data.get('toN', '') is string && request.resource.data.get('toN', '').size() <= 30
+          && isMyName(request.resource.data);
         allow update: if admin();
         allow delete: if admin() || resource.data.uid == request.auth.uid;
       }
@@ -54,21 +75,47 @@ service cloud.firestore {
     // ---- NUEVO: conectados ----
     match /presence/{u} {
       allow read: if signed();
-      allow write: if ok() && request.auth.uid == u;
+      allow create, update: if ok() && request.auth.uid == u
+        && request.resource.data.keys().hasOnly(['name','photo','ts'])
+        && request.resource.data.ts is int && isMyName(request.resource.data);
       allow delete: if signed() && request.auth.uid == u;
     }
 
-    // ---- NUEVO: amigos (fr/{yo}/l/{otro}) ----
+    // ---- AMIGOS (fr/{yo}/l/{otro}) ----
+    // En MI lista creo "sent" (pedí yo) y solo paso a "ok" una solicitud que me llegó ("in").
+    // En la lista del OTRO solo puedo dejar mi solicitud ("in") o confirmarle la que él me mandó ("sent" -> "ok").
+    function frDoc(d) {
+      return d.keys().hasOnly(['st','name','photo','at']) && d.st in ['sent','in','ok']
+        && d.get('name', '') is string && d.get('name', '').size() <= 30 && d.get('photo', '') is string;
+    }
     match /fr/{u}/l/{o} {
       allow read: if signed() && request.auth.uid == u;
-      allow write: if ok() && (request.auth.uid == u || request.auth.uid == o);
+      allow create: if ok() && u != o && frDoc(request.resource.data)
+        && ((request.auth.uid == u && request.resource.data.st == 'sent')
+          || (request.auth.uid == o && request.resource.data.st == 'in'));
+      allow update: if ok() && frDoc(request.resource.data)
+        && ((request.auth.uid == u && (request.resource.data.st == resource.data.st
+              || (resource.data.st == 'in' && request.resource.data.st == 'ok')))
+          || (request.auth.uid == o && ((resource.data.st == 'in' && request.resource.data.st == 'in')
+              || (resource.data.st == 'sent' && request.resource.data.st == 'ok'))));
+      allow delete: if signed() && (request.auth.uid == u || request.auth.uid == o);
     }
 
-    // ---- NUEVO: inscripciones (el jugador solo puede dejarlas "pend"; aceptar o rechazar es del admin) ----
+    // ---- INSCRIPCIONES: el jugador solo puede dejarlas "pend"; aceptar o rechazar es de la administración ----
+    function sOpt(d, k, n) { return d.get(k, '') is string && d.get(k, '').size() <= n; }
+    function signupOk(d) {
+      return d.keys().hasOnly(['nick','pos','real','alt','foot','country','style','quote','emoji','role','tac','st','uname','at'])
+        && d.st == 'pend' && txt(d.nick, 30) && d.nick.size() >= 2 && d.pos in ['ARQ','DEF','MED','DEL','DT']
+        && (d.get('alt', null) == null || (d.alt is int && d.alt >= 0 && d.alt <= 300))
+        && sOpt(d, 'real', 24) && sOpt(d, 'foot', 20) && sOpt(d, 'country', 20) && sOpt(d, 'style', 40)
+        && sOpt(d, 'quote', 60) && sOpt(d, 'emoji', 16) && sOpt(d, 'role', 60) && sOpt(d, 'tac', 20) && sOpt(d, 'uname', 30);
+    }
     match /signups/{u} {
       allow read: if signed() && (request.auth.uid == u || admin());
-      allow create, update: if admin() || (ok() && request.auth.uid == u && request.resource.data.st == 'pend');
-      allow delete: if admin() || (signed() && request.auth.uid == u);
+      allow create: if admin() || (ok() && request.auth.uid == u && signupOk(request.resource.data));
+      // Una inscripción ya aceptada no se puede volver a abrir ni borrar para pedir otra carta
+      allow update: if admin() || (ok() && request.auth.uid == u && resource.data.st != 'ok' && signupOk(request.resource.data));
+      allow delete: if admin() || (signed() && request.auth.uid == u && resource.data.st != 'ok');
     }
 
     // ---- NUEVO: foto pública de cada jugador (la ven todos; cada uno cambia solo la suya) ----
@@ -103,6 +150,16 @@ service cloud.firestore {
     // ---- NUEVO: PRODE ----
     function evOpen(e) { return get(/databases/$(db)/documents/prode/$(e)).data.st == 'open' && get(/databases/$(db)/documents/prode/$(e)).data.kick > request.time.toMillis(); }
     function evLocked(e) { return get(/databases/$(db)/documents/prode/$(e)).data.kick <= request.time.toMillis(); }
+    function xqOk(x) {
+      return x.keys().hasOnly(['id','k','q','o','a']) && x.id in ['o25','btts','c0','c1','c2']
+        && txt(x.q, 200) && x.o is list && x.o.size() >= 2 && x.o.size() <= 4 && x.get('a', null) == null;
+    }
+    function xqList(l) {
+      return l is list && l.size() <= 5
+        && (l.size() < 1 || xqOk(l[0])) && (l.size() < 2 || xqOk(l[1])) && (l.size() < 3 || xqOk(l[2]))
+        && (l.size() < 4 || xqOk(l[3])) && (l.size() < 5 || xqOk(l[4]));
+    }
+    function legOk(g) { return g.keys().hasOnly(['e','w']) && g.e is string && autoId(g.e) && g.w in ['L','E','V']; }
     match /prode/{e} {
       allow read: if signed();
       allow update, delete: if admin();
@@ -115,8 +172,8 @@ service cloud.firestore {
         && request.resource.data.kick is int
         && request.resource.data.kick > request.time.toMillis() + 600000
         && request.resource.data.kick < request.time.toMillis() + 2678400000
-        && request.resource.data.xq is list && request.resource.data.xq.size() <= 5
-        && request.resource.data.at == request.time);
+        && xqList(request.resource.data.xq)
+        && request.resource.data.at == request.time && autoId(e));
       match /picks/{u} {
         allow read: if signed() && (admin() || request.auth.uid == u || evLocked(e));
         allow create, update: if ok() && request.auth.uid == u && evOpen(e)
@@ -128,23 +185,30 @@ service cloud.firestore {
     }
     match /combis/{c} {
       allow read: if signed();
-      allow create: if ok() && request.resource.data.uid == request.auth.uid
+      allow create: if ok() && autoId(c) && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid','legs','at'])
         && request.resource.data.legs is list && request.resource.data.legs.size() >= 2 && request.resource.data.legs.size() <= 4
+        && legOk(request.resource.data.legs[0]) && legOk(request.resource.data.legs[1])
+        && (request.resource.data.legs.size() < 3 || legOk(request.resource.data.legs[2]))
+        && (request.resource.data.legs.size() < 4 || legOk(request.resource.data.legs[3]))
         && request.resource.data.at == request.time;
       allow delete: if admin();
     }
     match /pscore/{u} { allow read: if signed(); allow write: if admin(); }
 
     match /notifs/{u}/i/{n} {
-      allow create: if ok() && request.resource.data.from == request.auth.uid;
+      allow create: if ok() && autoId(n) && request.resource.data.from == request.auth.uid
+        && request.resource.data.keys().hasOnly(['from','name','text','at','read'])
+        && (admin() || request.resource.data.name == me().name)
+        && txt(request.resource.data.name, 30) && txt(request.resource.data.text, 250)
+        && request.resource.data.read == false && request.resource.data.at == request.time;
       allow read, update, delete: if signed() && request.auth.uid == u;
     }
 
     // ---- NUEVO: partidos entre viewers (los carga uno, el rival confirma, recién ahí salen en el Diario) ----
     match /vm/{m} {
       allow read: if true;
-      allow create: if ok() && request.resource.data.ua == request.auth.uid && request.resource.data.ub != request.auth.uid
+      allow create: if ok() && autoId(m) && request.resource.data.ua == request.auth.uid && request.resource.data.ub != request.auth.uid
         && request.resource.data.keys().hasOnly(['ua','na','ub','nb','game','comp','ga','gb','sa','sb','evt','mvp','txt','st','at'])
         && request.resource.data.st == 'pend' && request.resource.data.at == request.time
         && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.name == request.resource.data.na
@@ -168,11 +232,12 @@ service cloud.firestore {
     function inPair(p) { return p.split('_').size() == 2 && request.auth.uid in p.split('_'); }
     function areFriends(p) {
       let o = p.split('_')[0] == request.auth.uid ? p.split('_')[1] : p.split('_')[0];
-      return exists(/databases/$(db)/documents/fr/$(request.auth.uid)/l/$(o)) && get(/databases/$(db)/documents/fr/$(request.auth.uid)/l/$(o)).data.st == 'ok';
+      return exists(/databases/$(db)/documents/fr/$(request.auth.uid)/l/$(o)) && get(/databases/$(db)/documents/fr/$(request.auth.uid)/l/$(o)).data.st == 'ok'
+        && exists(/databases/$(db)/documents/fr/$(o)/l/$(request.auth.uid)) && get(/databases/$(db)/documents/fr/$(o)/l/$(request.auth.uid)).data.st == 'ok';
     }
     match /dm/{p}/m/{m} {
       allow read: if signed() && inPair(p) && areFriends(p);
-      allow create: if ok() && inPair(p) && areFriends(p) && request.resource.data.uid == request.auth.uid
+      allow create: if ok() && autoId(m) && inPair(p) && areFriends(p) && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid','name','text','at'])
         && txt(request.resource.data.text, 400) && request.resource.data.at == request.time;
       allow delete: if signed() && resource.data.uid == request.auth.uid;
