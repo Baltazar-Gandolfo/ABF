@@ -10,3 +10,7 @@
 .trof{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,214,10,.08)}
 .pasos ol{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}.pasos li.ok{opacity:.65}
 .avisof{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.plt{border-collapse:collapse;width:100%;font-size:14px}
+.plt th,.plt td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.12);text-align:center}
+.plt th:first-child,.plt td:first-child{text-align:left}
+.plt input{width:64px;background:rgba(0,0,0,.25);color:inherit;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:4px 6px}

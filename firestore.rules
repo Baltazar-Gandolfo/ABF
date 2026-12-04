@@ -24,6 +24,8 @@ service cloud.firestore {
       allow update: if ok() && request.auth.uid == u
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','photo','team','country','pts'])
         && txt(request.resource.data.name, 30);
+      // La administración solo puede reiniciar los puntos (temporada desde cero)
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pts']);
       allow delete: if admin();
     }
 
@@ -129,7 +131,8 @@ service cloud.firestore {
     }
 
     // ---- NUEVO: ficha de rol de cada jugador (solo datos de personalización, nunca stats) ----
-    function skinOk(d, u) { return !('skin' in d) || d.skin == '' || (d.skin in ['fuego','neon','hielo','glitch','oro'] && exists(/databases/$(db)/documents/pscore/$(u)) && get(/databases/$(db)/documents/pscore/$(u)).data.pts >= {'fuego':100,'neon':200,'hielo':350,'glitch':600,'oro':1000}[d.skin]); }
+    // Una skin ya elegida se conserva aunque los puntos vuelvan a cero; elegir una nueva pide los puntos
+    function skinOk(d, u) { return !('skin' in d) || d.skin == '' || (resource != null && d.skin == resource.data.get('skin', '')) || (d.skin in ['fuego','neon','hielo','glitch','oro'] && exists(/databases/$(db)/documents/pscore/$(u)) && get(/databases/$(db)/documents/pscore/$(u)).data.pts >= {'fuego':100,'neon':200,'hielo':350,'glitch':600,'oro':1000}[d.skin]); }
     function fOpt(d, k, n) { return !(k in d) || (d[k] is string && d[k].size() <= n); }
     match /fichas/{u} {
       allow read: if true;
@@ -331,6 +334,15 @@ service cloud.firestore {
     // ---- ABF: configuración general (temporada, videos, presente) ----
     function abfConf() { return exists(/databases/$(db)/documents/abf/config) ? get(/databases/$(db)/documents/abf/config).data : {}; }
     match /abf/{d} { allow read: if true; allow write: if admin(); }
+
+    // ---- ABF: presente. Cada cuenta se anota a sí misma mientras la administración tenga abierto el día ----
+    match /presentes/{f}/u/{u} {
+      allow read: if signed() && (request.auth.uid == u || admin());
+      allow create: if ok() && request.auth.uid == u
+        && abfConf().get('presenteAbierto', false) == true && abfConf().get('presente', '') == f
+        && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+      allow delete: if admin();
+    }
 
     // ---- ABF: facciones (las maneja la administración) ----
     match /facciones/{f} { allow read: if true; allow write: if admin(); }

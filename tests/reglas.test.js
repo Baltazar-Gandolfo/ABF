@@ -135,6 +135,26 @@ await SI('nueva temporada',()=>upd('mod','abf/config',{season:'s2'}));
 await SI('cambiar facción en la temporada nueva',()=>edit('alice',{faction:'f2',factionSeason:'s2'}));
 await NO('borrar mi perfil para reiniciar',()=>del('alice','perfiles/'+A));
 await NO('usuario se da un trofeo',()=>create('alice','trofeos/'+id(),{uid:A,title:'x'}));
+/* presente */
+const hoy='2026-12-05',pr=(f,u)=>'presentes/'+f+'/u/'+u;
+await NO('presente con el día cerrado',()=>create('alice',pr(hoy,A),{},['at']));
+await SI('abrir presente',()=>upd('mod','abf/config',{presente:hoy,presenteAbierto:true}));
+await SI('dar presente',()=>create('alice',pr(hoy,A),{},['at']));
+await NO('presente por otro',()=>create('eve',pr(hoy,C),{},['at']));
+await NO('presente de otro día',()=>create('bob',pr('2026-01-01',B),{},['at']));
+await NO('presente con datos de más',()=>create('bob',pr(hoy,B),{pts:99},['at']));
+await NO('ver el presente ajeno',()=>read('eve',pr(hoy,A)));
+await SI('moderador cierra presente',()=>upd('mod','abf/config',{presenteAbierto:false}));
+await NO('presente fuera de horario',()=>create('bob',pr(hoy,B),{},['at']));
+/* reinicio de puntos y skins */
+await NO('usuario toca puntos ajenos',()=>upd('eve','users/'+A,{pts:{}}));
+await SI('moderador reinicia puntos',()=>upd('mod','users/'+A,{pts:{}}));
+await NO('moderador cambia el nombre de otro',()=>upd('mod','users/'+A,{name:'Otro'}));
+await SI('dar puntos de prode',()=>create('mod','pscore/'+A,{pts:150}));
+await SI('elegir skin desbloqueada',()=>create('alice','fichas/'+A,{skin:'fuego'},['at']));
+await SI('reiniciar prode',()=>del('mod','pscore/'+A));
+await SI('conservar la skin sin puntos',()=>upd('alice','fichas/'+A,{skin:'fuego',bio:'sigo igual'}));
+await NO('elegir otra skin sin puntos',()=>upd('alice','fichas/'+A,{skin:'neon'}));
 /* bloqueo */
 await SI('moderador bloquea',()=>create('mod','mod/'+E,{at:1}));
 await NO('bloqueado escribe',()=>create('eve','chat/'+id(),msg(E,'eve'),['at']));
